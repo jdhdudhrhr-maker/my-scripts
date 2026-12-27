@@ -1,5 +1,5 @@
 -- 1 IQ Hub | monochrome cosmic
--- B: toggle UI | R: reload manifest | U: unload all
+-- B: toggle UI | R: reload manifest | U: unload all + close hub
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -53,7 +53,7 @@ end
 
 function CosmicUI:CreateWindow(opts)
     opts = opts or {}
-    local win = setmetatable({ tabs = {}, currentTab = nil }, CosmicUI)
+    local win = setmetatable({ tabs = {}, currentTab = nil, conns = {} }, CosmicUI)
     win.W = opts.Width or 520
     win.H = opts.Height or 420
 
@@ -95,6 +95,7 @@ function CosmicUI:CreateWindow(opts)
         Size = UDim2.new(1, 0, 1, 0),
         BackgroundTransparency = 1,
         ClipsDescendants = true,
+        ZIndex = 1,
     }, win.root)
 
     local band = inst("Frame", {
@@ -105,6 +106,7 @@ function CosmicUI:CreateWindow(opts)
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
         Rotation = -22,
+        ZIndex = 1,
     }, starLayer)
     inst("UIGradient", {
         Transparency = NumberSequence.new({
@@ -122,6 +124,7 @@ function CosmicUI:CreateWindow(opts)
             Size = UDim2.new(0, size, 0, size),
             BackgroundTransparency = 1,
             Rotation = 0,
+            ZIndex = 1,
         }, starLayer)
         inst("UICorner", { CornerRadius = UDim.new(1, 0) }, ring)
         local st = inst("UIStroke", {
@@ -162,6 +165,7 @@ function CosmicUI:CreateWindow(opts)
                 BackgroundColor3 = Color3.new(1, 1, 1),
                 BackgroundTransparency = a,
                 BorderSizePixel = 0,
+                ZIndex = 1,
             }, starLayer)
             starData[#starData + 1] = { obj = d, base = a }
         end
@@ -198,6 +202,7 @@ function CosmicUI:CreateWindow(opts)
             BackgroundTransparency = 0.3,
             BorderSizePixel = 0,
             Rotation = angDeg,
+            ZIndex = 1,
         }, starLayer)
         corner(streak, 100)
 
@@ -225,6 +230,7 @@ function CosmicUI:CreateWindow(opts)
     win.titleBar = inst("Frame", {
         Size = UDim2.new(1, 0, 0, 44),
         BackgroundTransparency = 1,
+        ZIndex = 3,
     }, win.root)
 
     inst("Frame", {
@@ -232,6 +238,7 @@ function CosmicUI:CreateWindow(opts)
         Position = UDim2.new(0, 16, 0.5, -13),
         BackgroundColor3 = Theme.text,
         BorderSizePixel = 0,
+        ZIndex = 3,
     }, win.titleBar)
 
     inst("TextLabel", {
@@ -243,6 +250,7 @@ function CosmicUI:CreateWindow(opts)
         TextSize = 15,
         Font = Enum.Font.GothamBold,
         TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 3,
     }, win.titleBar)
 
     inst("TextLabel", {
@@ -254,6 +262,7 @@ function CosmicUI:CreateWindow(opts)
         TextSize = 9,
         Font = Enum.Font.GothamMedium,
         TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 3,
     }, win.titleBar)
 
     local function winBtn(glyph, xOff, cb)
@@ -267,6 +276,7 @@ function CosmicUI:CreateWindow(opts)
             TextSize = 14,
             Font = Enum.Font.GothamBold,
             AutoButtonColor = false,
+            ZIndex = 3,
         }, win.titleBar)
         corner(b, 4)
         b.MouseButton1Click:Connect(cb)
@@ -313,12 +323,14 @@ function CosmicUI:CreateWindow(opts)
         BackgroundColor3 = Theme.line,
         BackgroundTransparency = 0.88,
         BorderSizePixel = 0,
+        ZIndex = 3,
     }, win.root)
 
     win.tabBar = inst("Frame", {
         Position = UDim2.new(0, 0, 0, 45),
         Size = UDim2.new(1, 0, 0, 32),
         BackgroundTransparency = 1,
+        ZIndex = 3,
     }, win.root)
     inst("UIPadding", { PaddingLeft = UDim.new(0, 16) }, win.tabBar)
     inst("UIListLayout", {
@@ -333,6 +345,7 @@ function CosmicUI:CreateWindow(opts)
         Size = UDim2.new(1, 0, 1, -80),
         BackgroundTransparency = 1,
         ClipsDescendants = true,
+        ZIndex = 2,
     }, win.root)
 
     win.notifArea = inst("Frame", {
@@ -358,22 +371,38 @@ function CosmicUI:CreateWindow(opts)
         win.root.Size = minimized and UDim2.new(0, win.W, 0, 44) or UDim2.new(0, win.W, 0, win.H)
     end)
 
-    UserInputService.InputBegan:Connect(function(input, gp)
+    local keyConn = UserInputService.InputBegan:Connect(function(input, gp)
         if gp then return end
         if input.KeyCode == (opts.ToggleKey or Enum.KeyCode.B) then
-            win.gui.Enabled = not win.gui.Enabled
+            if win.gui and win.gui.Parent then
+                win.gui.Enabled = not win.gui.Enabled
+            end
         end
     end)
+    win.conns[#win.conns + 1] = keyConn
 
     return win
 end
 
+function CosmicUI:Destroy()
+    for _, c in ipairs(self.conns) do
+        pcall(function() c:Disconnect() end)
+    end
+    self.conns = {}
+    if self.gui then
+        pcall(function() self.gui:Destroy() end)
+        self.gui = nil
+    end
+end
+
 function CosmicUI:Notify(opts)
+    if not self.notifArea or not self.notifArea.Parent then return end
     local n = inst("Frame", {
         Size = UDim2.new(1, 0, 0, 52),
         BackgroundColor3 = Theme.panel,
         BackgroundTransparency = 0.05,
         BorderSizePixel = 0,
+        ZIndex = 10,
     }, self.notifArea)
     corner(n, 6)
     hairline(n, 0.7)
@@ -386,6 +415,7 @@ function CosmicUI:Notify(opts)
         TextSize = 12,
         Font = Enum.Font.GothamBold,
         TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 10,
     }, n)
     inst("TextLabel", {
         Size = UDim2.new(1, -20, 0, 16),
@@ -397,6 +427,7 @@ function CosmicUI:Notify(opts)
         Font = Enum.Font.GothamMedium,
         TextXAlignment = Enum.TextXAlignment.Left,
         TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 10,
     }, n)
     task.delay(opts.Duration or 3, function()
         if n.Parent then n:Destroy() end
@@ -417,6 +448,7 @@ function CosmicUI:CreateTab(name, order)
         Font = Enum.Font.GothamBold,
         AutoButtonColor = false,
         LayoutOrder = tab.order,
+        ZIndex = 3,
     }, self.tabBar)
     inst("UIPadding", { PaddingLeft = UDim.new(0, 2), PaddingRight = UDim.new(0, 2) }, tab.btn)
 
@@ -426,6 +458,7 @@ function CosmicUI:CreateTab(name, order)
         BackgroundColor3 = Theme.text,
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
+        ZIndex = 3,
     }, tab.btn)
 
     tab.page = inst("ScrollingFrame", {
@@ -435,8 +468,10 @@ function CosmicUI:CreateTab(name, order)
         ScrollBarThickness = 2,
         ScrollBarImageColor3 = Color3.fromRGB(255, 255, 255),
         ScrollBarImageTransparency = 0.6,
-        CanvasSize = UDim2.new(0, 0, 0, 0),
+        CanvasSize = UDim2.new(0, 0, 0, 2000),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
         Visible = false,
+        ZIndex = 2,
     }, self.content)
     inst("UIPadding", {
         PaddingLeft = UDim.new(0, 16), PaddingRight = UDim.new(0, 16),
@@ -448,8 +483,10 @@ function CosmicUI:CreateTab(name, order)
     }, tab.page)
 
     local function updateCanvas()
-        local h = pageLayout.AbsoluteContentSize.Y + 28
-        tab.page.CanvasSize = UDim2.new(0, 0, 0, math.max(h, 0))
+        local h = pageLayout.AbsoluteContentSize.Y + 40
+        if h > 0 then
+            tab.page.CanvasSize = UDim2.new(0, 0, 0, math.max(h, 200))
+        end
     end
     pageLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(updateCanvas)
     tab.page.ChildAdded:Connect(function() task.defer(updateCanvas) end)
@@ -484,7 +521,7 @@ function CosmicUI:_selectTab(tab)
 end
 
 function CosmicUI:Toggle()
-    self.gui.Enabled = not self.gui.Enabled
+    if self.gui then self.gui.Enabled = not self.gui.Enabled end
 end
 
 function CosmicUI:CreateSection(name, order)
@@ -497,6 +534,7 @@ function CosmicUI:CreateSection(name, order)
         Font = Enum.Font.GothamBold,
         TextXAlignment = Enum.TextXAlignment.Left,
         LayoutOrder = order or 0,
+        ZIndex = 2,
     }, self.page)
 end
 
@@ -509,6 +547,7 @@ function CosmicUI:CreateButton(opts)
         Text = "",
         AutoButtonColor = false,
         LayoutOrder = opts.Order or 0,
+        ZIndex = 2,
     }, self.page)
     corner(row, 5)
     local st = hairline(row, primary and 1 or 0.82)
@@ -522,6 +561,7 @@ function CosmicUI:CreateButton(opts)
         TextSize = 12,
         Font = Enum.Font.GothamBold,
         TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 2,
     }, row)
 
     row.MouseButton1Click:Connect(function()
@@ -554,6 +594,7 @@ function CosmicUI:CreateParagraph(opts)
         BackgroundColor3 = Theme.panel,
         BackgroundTransparency = 0.35,
         LayoutOrder = opts.Order or 0,
+        ZIndex = 2,
     }, self.page)
     corner(p, 5)
     hairline(p, 0.85)
@@ -570,6 +611,7 @@ function CosmicUI:CreateParagraph(opts)
         TextSize = 12,
         Font = Enum.Font.GothamBold,
         TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 2,
     }, p)
     local c = inst("TextLabel", {
         Size = UDim2.new(1, 0, 0, 20),
@@ -581,6 +623,7 @@ function CosmicUI:CreateParagraph(opts)
         Font = Enum.Font.GothamMedium,
         TextXAlignment = Enum.TextXAlignment.Left,
         TextWrapped = true,
+        ZIndex = 2,
     }, p)
 
     local obj = { Instance = p }
@@ -606,6 +649,7 @@ function CosmicUI:CreateToggle(opts)
         Text = "",
         AutoButtonColor = false,
         LayoutOrder = opts.Order or 0,
+        ZIndex = 2,
     }, self.page)
     corner(row, 5)
     local st = hairline(row, 0.85)
@@ -619,6 +663,7 @@ function CosmicUI:CreateToggle(opts)
         TextSize = 12,
         Font = Enum.Font.GothamMedium,
         TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 2,
     }, row)
 
     local sw = inst("Frame", {
@@ -627,6 +672,7 @@ function CosmicUI:CreateToggle(opts)
         BackgroundColor3 = Theme.line,
         BackgroundTransparency = 0.88,
         BorderSizePixel = 0,
+        ZIndex = 2,
     }, row)
     corner(sw, 100)
     hairline(sw, 0.7)
@@ -636,6 +682,7 @@ function CosmicUI:CreateToggle(opts)
         Position = UDim2.new(0, 2, 0.5, -5),
         BackgroundColor3 = Theme.textMid,
         BorderSizePixel = 0,
+        ZIndex = 2,
     }, sw)
     corner(knob, 100)
 
@@ -685,6 +732,7 @@ function CosmicUI:CreateSlider(opts)
         BackgroundColor3 = Theme.panel,
         BackgroundTransparency = 0.35,
         LayoutOrder = opts.Order or 0,
+        ZIndex = 2,
     }, self.page)
     corner(row, 5)
     hairline(row, 0.85)
@@ -698,6 +746,7 @@ function CosmicUI:CreateSlider(opts)
         TextSize = 12,
         Font = Enum.Font.GothamMedium,
         TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 2,
     }, row)
     local valLabel = inst("TextLabel", {
         Size = UDim2.new(0, 70, 0, 16),
@@ -708,6 +757,7 @@ function CosmicUI:CreateSlider(opts)
         TextSize = 11,
         Font = Enum.Font.GothamBold,
         TextXAlignment = Enum.TextXAlignment.Right,
+        ZIndex = 2,
     }, row)
 
     local barBg = inst("TextButton", {
@@ -717,6 +767,7 @@ function CosmicUI:CreateSlider(opts)
         BackgroundTransparency = 0.85,
         Text = "",
         AutoButtonColor = false,
+        ZIndex = 2,
     }, row)
     corner(barBg, 100)
 
@@ -724,6 +775,7 @@ function CosmicUI:CreateSlider(opts)
         Size = UDim2.new(0, 0, 1, 0),
         BackgroundColor3 = Theme.text,
         BorderSizePixel = 0,
+        ZIndex = 2,
     }, barBg)
     corner(barFill, 100)
 
@@ -733,7 +785,7 @@ function CosmicUI:CreateSlider(opts)
         Position = UDim2.new(0, 0, 0.5, 0),
         BackgroundColor3 = Theme.text,
         BorderSizePixel = 0,
-        ZIndex = 2,
+        ZIndex = 3,
     }, barBg)
     corner(knob, 100)
 
@@ -784,6 +836,7 @@ function CosmicUI:CreateDropdown(opts)
         Size = UDim2.new(1, 0, 0, 34),
         BackgroundTransparency = 1,
         LayoutOrder = opts.Order or 0,
+        ZIndex = 2,
     }, self.page)
 
     local btn = inst("TextButton", {
@@ -792,6 +845,7 @@ function CosmicUI:CreateDropdown(opts)
         BackgroundTransparency = 0.3,
         Text = "",
         AutoButtonColor = false,
+        ZIndex = 2,
     }, container)
     corner(btn, 5)
     local st = hairline(btn, 0.82)
@@ -805,6 +859,7 @@ function CosmicUI:CreateDropdown(opts)
         TextSize = 11,
         Font = Enum.Font.GothamMedium,
         TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 2,
     }, btn)
 
     local valLabel = inst("TextLabel", {
@@ -816,6 +871,7 @@ function CosmicUI:CreateDropdown(opts)
         TextSize = 12,
         Font = Enum.Font.GothamBold,
         TextXAlignment = Enum.TextXAlignment.Right,
+        ZIndex = 2,
     }, btn)
 
     local arrow = inst("TextLabel", {
@@ -826,6 +882,7 @@ function CosmicUI:CreateDropdown(opts)
         TextColor3 = Theme.textDim,
         TextSize = 11,
         Font = Enum.Font.GothamBold,
+        ZIndex = 2,
     }, btn)
 
     local optionsFrame = inst("Frame", {
@@ -1036,6 +1093,7 @@ local state = {
     selectedScript = nil,
     selectedScriptData = nil,
     launchBusy = false,
+    unloading = false,
 }
 
 local gameDropdown, scriptDropdown
@@ -1053,7 +1111,48 @@ local function selectScript(title)
     end
 end
 
-local function selectGame(title)
+local function launchSelected()
+    if state.launchBusy or state.unloading then return end
+    local game = state.selectedGameData
+    local scr = state.selectedScriptData
+    if not game or not scr then
+        Window:Notify({ Title = "Error", Content = "Выбери игру и скрипт" })
+        return
+    end
+    state.launchBusy = true
+
+    -- Полностью закрываем хаб перед запуском скрипта
+    if Window.gui then
+        Window.gui.Enabled = false
+    end
+
+    local relPath = scr.path or string.format("scripts/%s/%s", game.id, scr.name)
+    local cacheKey = (game.id or "game") .. "_" .. (scr.name or scr.title or "script")
+    local displayName = scr.title or scr.name or "script"
+    local src, fromNet = fetchPath(relPath, cacheKey)
+    if not src then
+        warn("[1IQ] Не удалось загрузить " .. displayName)
+        Window:Notify({ Title = "Load Failed", Content = displayName })
+        if Window.gui then Window.gui.Enabled = true end
+    else
+        local fn, err = loadstring(src, "=" .. displayName)
+        if not fn then
+            warn("[1IQ] Compile error " .. displayName .. ": " .. tostring(err))
+            Window:Notify({ Title = "Compile Error", Content = tostring(err) })
+            if Window.gui then Window.gui.Enabled = true end
+        else
+            local ok, err2 = xpcall(fn, debug.traceback)
+            if not ok then
+                warn("[1IQ] Runtime error " .. displayName .. ": " .. tostring(err2))
+                Window:Notify({ Title = "Runtime Error", Content = tostring(err2) })
+                if Window.gui then Window.gui.Enabled = true end
+            end
+        end
+    end
+    state.launchBusy = false
+end
+
+local function selectGame(title, autoLaunch)
     state.selectedGame = title
     state.selectedGameData = nil
     local games = (state.manifest and state.manifest.games) or {}
@@ -1073,6 +1172,10 @@ local function selectGame(title)
     if opts[1] then
         scriptDropdown:Set(opts[1])
         selectScript(opts[1])
+        -- Если у игры 1 скрипт и игрок сам выбрал игру в дропдауне — запускаем сразу и закрываем хаб
+        if autoLaunch and #opts == 1 then
+            task.defer(launchSelected)
+        end
     else
         state.selectedScript = nil
         state.selectedScriptData = nil
@@ -1085,58 +1188,34 @@ gameDropdown = HubTab:CreateDropdown({
     Name = "Game",
     Options = {},
     Order = 2,
-    Callback = function(opt) selectGame(opt) end,
+    Callback = function(opt) selectGame(opt, true) end,
 })
 
 scriptDropdown = HubTab:CreateDropdown({
     Name = "Script",
     Options = {},
     Order = 3,
-    Callback = function(opt) selectScript(opt) end,
+    Callback = function(opt)
+        selectScript(opt)
+        if #((state.selectedGameData and state.selectedGameData.scripts) or {}) == 1 then
+            task.defer(launchSelected)
+        end
+    end,
 })
 
 HubTab:CreateSection("ACTIONS", 4)
 
-local function launchSelected()
-    if state.launchBusy then return end
-    local game = state.selectedGameData
-    local scr = state.selectedScriptData
-    if not game or not scr then
-        Window:Notify({ Title = "Error", Content = "Выбери игру и скрипт" })
-        return
-    end
-    state.launchBusy = true
-    local relPath = scr.path or string.format("scripts/%s/%s", game.id, scr.name)
-    local cacheKey = (game.id or "game") .. "_" .. (scr.name or scr.title or "script")
-    local displayName = scr.title or scr.name or "script"
-    local src, fromNet = fetchPath(relPath, cacheKey)
-    if not src then
-        warn("[1IQ] Не удалось загрузить " .. displayName)
-        Window:Notify({ Title = "Load Failed", Content = displayName })
-    else
-        local fn, err = loadstring(src, "=" .. displayName)
-        if not fn then
-            warn("[1IQ] Compile error " .. displayName .. ": " .. tostring(err))
-            Window:Notify({ Title = "Compile Error", Content = tostring(err) })
-        else
-            local ok, err2 = xpcall(fn, debug.traceback)
-            if not ok then
-                warn("[1IQ] Runtime error " .. displayName .. ": " .. tostring(err2))
-                Window:Notify({ Title = "Runtime Error", Content = tostring(err2) })
-            else
-                Window:Notify({ Title = "Launched", Content = displayName .. (fromNet and " (online)" or " (cache)") })
-            end
-        end
-    end
-    state.launchBusy = false
-end
-
 local function unloadAll()
-    for name, fn in pairs(getgenv().HubUnload) do
+    state.unloading = true
+    for name, fn in ipairs(getgenv().HubUnload) do
         pcall(fn)
         getgenv().HubUnload[name] = nil
     end
-    Window:Notify({ Title = "Unloaded", Content = "All launched scripts unloaded" })
+    if Window.Destroy then
+        pcall(function() Window:Destroy() end)
+    else
+        if Window.gui then pcall(function() Window.gui:Destroy() end) end
+    end
 end
 
 local function loadManifest(opts)
@@ -1163,7 +1242,7 @@ local function loadManifest(opts)
     gameDropdown:Refresh(opts_)
     if opts_[1] then
         gameDropdown:Set(opts_[1])
-        selectGame(opts_[1])
+        selectGame(opts_[1], false)
     else
         scriptDropdown:Refresh({})
     end
@@ -1208,14 +1287,16 @@ local function updateInfo()
     })
 end
 
-UserInputService.InputBegan:Connect(function(input, gp)
+local hubKeyConn = UserInputService.InputBegan:Connect(function(input, gp)
     if gp then return end
+    if state.unloading then return end
     if input.KeyCode == Enum.KeyCode.R then
         loadManifest({ bust = true })
     elseif input.KeyCode == Enum.KeyCode.U then
         unloadAll()
     end
 end)
+Window.conns[#Window.conns + 1] = hubKeyConn
 
 task.spawn(function()
     pcall(ensureDir, CONFIG.CACHE_DIR)
