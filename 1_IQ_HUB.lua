@@ -44,7 +44,6 @@ local function toList(t)
     if #o == 0 then for _, v in pairs(t) do o[#o+1] = v end end
     return o
 end
-
 local function stripBOM(s)
     if type(s) == "string" and s:sub(1, 3) == "\239\187\191" then return s:sub(4) end
     return s
@@ -55,13 +54,10 @@ local function parseJSON(str)
     str = stripBOM(str)
     local ok, res = pcall(function() return HS:JSONDecode(str) end)
     if ok and type(res) == "table" then return res end
-    -- fallback: JSON -> Lua table literal
     local s = str
     s = s:gsub('"([^"\\]+)"%s*:', '["%1"]=')
     s = s:gsub('%[', '{'):gsub('%]', '}')
     s = s:gsub('%f[%w]null%f[%W]', 'nil')
-    s = s:gsub('%f[%w]true%f[%W]', 'true')
-    s = s:gsub('%f[%w]false%f[%W]', 'false')
     local fn = loadstring("return " .. s)
     if not fn then return nil end
     local ok2, res2 = pcall(fn)
@@ -69,7 +65,7 @@ local function parseJSON(str)
     return nil
 end
 
--- Unload manager
+-- unload manager
 local ses = {un={}, th={}, cn={}, gu={}, ge={}, gs={}, gg={}}
 local function cG()
     local o = {}
@@ -77,11 +73,16 @@ local function cG()
         if not p then return end
         local ok, k = pcall(function() return p:GetChildren() end)
         if ok and type(k) == "table" then
-            for _, c in ipairs(k) do if typeof(c) == "Instance" and c:IsA("ScreenGui") then o[c] = true end end
+            for _, c in ipairs(k) do
+                if typeof(c) == "Instance" and c:IsA("ScreenGui") then o[c] = true end
+            end
         end
     end
     a(LP:FindFirstChild("PlayerGui"))
-    if type(gethui) == "function" then local ok, h = pcall(gethui); if ok and h then a(h) end end
+    if type(gethui) == "function" then
+        local ok, h = pcall(gethui)
+        if ok and h then a(h) end
+    end
     pcall(function() a(game:GetService("CoreGui")) end)
     return o
 end
@@ -102,14 +103,22 @@ local vis = {}
 local function scanV(v, pa, d)
     if d > 2 then return end
     local tv = typeof(v)
-    if tv == "function" then if isUN(pa) then ses.un[pa] = v end
-    elseif tv == "thread" then ses.th[#ses.th+1] = v
-    elseif tv == "RBXScriptConnection" then ses.cn[#ses.cn+1] = v
+    if tv == "function" then
+        if isUN(pa) then ses.un[pa] = v end
+    elseif tv == "thread" then
+        ses.th[#ses.th+1] = v
+    elseif tv == "RBXScriptConnection" then
+        ses.cn[#ses.cn+1] = v
     elseif tv == "Instance" then
         if v:IsA("ScreenGui") and not ses.gg[v] then ses.gu[#ses.gu+1] = v end
     elseif type(v) == "table" and not vis[v] then
-        vis[v] = true; local c = 0
-        for k, s in pairs(v) do c += 1; if c > 300 then break end; scanV(s, pa.."."..tostring(k), d+1) end
+        vis[v] = true
+        local c = 0
+        for k, s in pairs(v) do
+            c += 1
+            if c > 300 then break end
+            scanV(s, pa.."."..tostring(k), d+1)
+        end
     end
 end
 local function capU()
@@ -117,32 +126,55 @@ local function capU()
     local function ck(ct, sn, pr)
         for k, v in pairs(ct) do
             if sn[k] ~= v then
-                if typeof(v) == "function" and isUN(tostring(k)) then ses.un[pr..":"..tostring(k)] = v
-                else scanV(v, pr.."."..tostring(k), 0) end
+                if typeof(v) == "function" and isUN(tostring(k)) then
+                    ses.un[pr..":"..tostring(k)] = v
+                else
+                    scanV(v, pr.."."..tostring(k), 0)
+                end
             end
         end
     end
     ck(getgenv(), ses.ge, "genv")
     ck(_G, ses.gs, "G")
     if type(getgenv().HubUnload) == "table" then
-        for k, fn in pairs(getgenv().HubUnload) do if typeof(fn) == "function" then ses.un["HubUnload:"..tostring(k)] = fn end end
+        for k, fn in pairs(getgenv().HubUnload) do
+            if typeof(fn) == "function" then ses.un["HubUnload:"..tostring(k)] = fn end
+        end
     end
-    for g in pairs(cG()) do if not ses.gg[g] then ses.gu[#ses.gu+1] = g end end
+    for g in pairs(cG()) do
+        if not ses.gg[g] then ses.gu[#ses.gu+1] = g end
+    end
 end
 local function runU(cl)
-    for k, fn in pairs(ses.un) do pcall(fn); if cl then ses.un[k] = nil end end
-    if getgenv().HubUnload then for k, fn in pairs(getgenv().HubUnload) do pcall(fn); getgenv().HubUnload[k] = nil end end
-    for _, t in ipairs(ses.th) do pcall(function() task.cancel(t) end); pcall(function() coroutine.close(t) end) end
+    for k, fn in pairs(ses.un) do
+        pcall(fn)
+        if cl then ses.un[k] = nil end
+    end
+    if getgenv().HubUnload then
+        for k, fn in pairs(getgenv().HubUnload) do
+            pcall(fn)
+            getgenv().HubUnload[k] = nil
+        end
+    end
+    for _, t in ipairs(ses.th) do
+        pcall(function() task.cancel(t) end)
+        pcall(function() coroutine.close(t) end)
+    end
     if cl then table.clear(ses.th) end
     for _, c in ipairs(ses.cn) do pcall(function() c:Disconnect() end) end
     if cl then table.clear(ses.cn) end
-    for _, g in ipairs(ses.gu) do pcall(function() if g and g.Parent then g:Destroy() end end) end
+    for _, g in ipairs(ses.gu) do
+        pcall(function() if g and g.Parent then g:Destroy() end end)
+    end
     if cl then table.clear(ses.gu) end
 end
 
 -- UI
-local gui = inst("ScreenGui", {Name="1IQ", ResetOnSpawn=false, IgnoreGuiInset=true, ZIndexBehavior=Enum.ZIndexBehavior.Sibling}, LP:WaitForChild("PlayerGui"))
-if type(gethui) == "function" then local ok, h = pcall(gethui); if ok and h then gui.Parent = h end end
+local gui = inst("ScreenGui", {Name="OneIQ", ResetOnSpawn=false, IgnoreGuiInset=true, ZIndexBehavior=Enum.ZIndexBehavior.Sibling}, LP:WaitForChild("PlayerGui"))
+if type(gethui) == "function" then
+    local ok, h = pcall(gethui)
+    if ok and h then gui.Parent = h end
+end
 
 local root = inst("Frame", {AnchorPoint=Vector2.new(0.5,0.5), Position=UDim2.new(0.5,0,0.5,0), Size=UDim2.new(0,520,0,420), BackgroundColor3=T.bg1, BorderSizePixel=0, ClipsDescendants=true}, gui)
 corner(root, 10)
@@ -173,7 +205,7 @@ inst("Frame", {Size=UDim2.new(0,2,0,26), Position=UDim2.new(0,16,0,10), Backgrou
 inst("TextLabel", {Size=UDim2.new(1,-140,0,20), Position=UDim2.new(0,26,0,8), BackgroundTransparency=1, Text="1 IQ", TextColor3=T.text, TextSize=15, Font=Enum.Font.GothamBold, TextXAlignment=Enum.TextXAlignment.Left, ZIndex=3}, root)
 inst("TextLabel", {Size=UDim2.new(1,-140,0,12), Position=UDim2.new(0,26,0,27), BackgroundTransparency=1, Text="COSMIC // MULTI-GAME", TextColor3=T.dim, TextSize=9, Font=Enum.Font.GothamMedium, TextXAlignment=Enum.TextXAlignment.Left, ZIndex=3}, root)
 
-local closeB = inst("TextButton", {Size=UDim2.new(0,24,0,24), Position=UDim2.new(1,-38,0,10), BackgroundColor3=T.panel, BackgroundTransparency=0.4, Text="×", TextColor3=T.mid, TextSize=14, Font=Enum.Font.GothamBold, AutoButtonColor=false, ZIndex=3}, root)
+local closeB = inst("TextButton", {Size=UDim2.new(0,24,0,24), Position=UDim2.new(1,-38,0,10), BackgroundColor3=T.panel, BackgroundTransparency=0.4, Text="X", TextColor3=T.mid, TextSize=13, Font=Enum.Font.GothamBold, AutoButtonColor=false, ZIndex=3}, root)
 corner(closeB, 4)
 closeB.MouseButton1Click:Connect(function() gui.Enabled = false end)
 
@@ -182,7 +214,9 @@ root.InputBegan:Connect(function(i)
     if i.UserInputType == Enum.UserInputType.MouseButton1 then
         if i.Position.Y - root.AbsolutePosition.Y < 44 then
             drag, ds, sp = true, i.Position, root.Position
-            i.Changed:Connect(function() if i.UserInputState == Enum.UserInputState.End then drag = false end end)
+            i.Changed:Connect(function()
+                if i.UserInputState == Enum.UserInputState.End then drag = false end
+            end)
         end
     end
 end)
@@ -238,7 +272,7 @@ local function dropdown(name, ord, cb)
     corner(btn, 5); local st = strk(btn, 0.82)
     inst("TextLabel", {Size=UDim2.new(0.4,-12,1,0), Position=UDim2.new(0,12,0,0), BackgroundTransparency=1, Text=name, TextColor3=T.dim, TextSize=11, Font=Enum.Font.GothamMedium, TextXAlignment=Enum.TextXAlignment.Left, ZIndex=2}, btn)
     local val = inst("TextLabel", {Size=UDim2.new(0.6,-34,1,0), Position=UDim2.new(0.4,0,0,0), BackgroundTransparency=1, Text="(loading)", TextColor3=T.text, TextSize=12, Font=Enum.Font.GothamBold, TextXAlignment=Enum.TextXAlignment.Right, ZIndex=2}, btn)
-    local arr = inst("TextLabel", {Size=UDim2.new(0,18,1,0), Position=UDim2.new(1,-22,0,0), BackgroundTransparency=1, Text="▾", TextColor3=T.dim, TextSize=11, Font=Enum.Font.GothamBold, ZIndex=2}, btn)
+    local arr = inst("TextLabel", {Size=UDim2.new(0,18,1,0), Position=UDim2.new(1,-22,0,0), BackgroundTransparency=1, Text="v", TextColor3=T.dim, TextSize=11, Font=Enum.Font.GothamBold, ZIndex=2}, btn)
     local optsF = inst("Frame", {Size=UDim2.new(1,0,0,0), Position=UDim2.new(0,0,0,38), BackgroundColor3=T.panel, BackgroundTransparency=0.05, Visible=false, ClipsDescendants=true, ZIndex=3}, cont)
     corner(optsF, 5); strk(optsF, 0.75)
     inst("UIListLayout", {Padding=UDim.new(0,2), SortOrder=Enum.SortOrder.LayoutOrder}, optsF)
@@ -253,21 +287,38 @@ local function dropdown(name, ord, cb)
         end
     end
     local function bd()
-        for _, c in ipairs(optsF:GetChildren()) do if c:IsA("TextButton") then c:Destroy() end end
+        for _, c in ipairs(optsF:GetChildren()) do
+            if c:IsA("TextButton") then c:Destroy() end
+        end
         for i, opt in ipairs(opts) do
             local b = inst("TextButton", {Size=UDim2.new(1,0,0,24), BackgroundColor3=T.hover, BackgroundTransparency=1, Text=lbl(opt), TextColor3=T.mid, TextSize=11, Font=Enum.Font.GothamMedium, AutoButtonColor=false, LayoutOrder=i, ZIndex=4}, optsF)
             corner(b, 4)
             b.MouseButton1Click:Connect(function()
-                sel = opt; val.Text = lbl(opt); exp = false; rs(); arr.Text = "▾"
+                sel = opt; val.Text = lbl(opt); exp = false; rs(); arr.Text = "v"
                 if cb then pcall(cb, opt) end
             end)
-            b.MouseEnter:Connect(function() TS:Create(b, TweenInfo.new(0.08), {BackgroundTransparency=0.85}):Play(); b.TextColor3 = T.text end)
-            b.MouseLeave:Connect(function() TS:Create(b, TweenInfo.new(0.08), {BackgroundTransparency=1}):Play(); b.TextColor3 = T.mid end)
+            b.MouseEnter:Connect(function()
+                TS:Create(b, TweenInfo.new(0.08), {BackgroundTransparency=0.85}):Play()
+                b.TextColor3 = T.text
+            end)
+            b.MouseLeave:Connect(function()
+                TS:Create(b, TweenInfo.new(0.08), {BackgroundTransparency=1}):Play()
+                b.TextColor3 = T.mid
+            end)
         end
     end
-    btn.MouseButton1Click:Connect(function() if #opts == 0 then return end; exp = not exp; arr.Text = exp and "▴" or "▾"; rs() end)
-    btn.MouseEnter:Connect(function() TS:Create(btn, TweenInfo.new(0.1), {BackgroundTransparency=0.1}):Play(); st.Transparency = 0.55 end)
-    btn.MouseLeave:Connect(function() TS:Create(btn, TweenInfo.new(0.1), {BackgroundTransparency=0.3}):Play(); st.Transparency = 0.82 end)
+    btn.MouseButton1Click:Connect(function()
+        if #opts == 0 then return end
+        exp = not exp; arr.Text = exp and "^" or "v"; rs()
+    end)
+    btn.MouseEnter:Connect(function()
+        TS:Create(btn, TweenInfo.new(0.1), {BackgroundTransparency=0.1}):Play()
+        st.Transparency = 0.55
+    end)
+    btn.MouseLeave:Connect(function()
+        TS:Create(btn, TweenInfo.new(0.1), {BackgroundTransparency=0.3}):Play()
+        st.Transparency = 0.82
+    end)
     bd()
     return {
         Set=function(v) sel = v; val.Text = v ~= nil and lbl(v) or "(empty)" end,
@@ -280,7 +331,8 @@ local function dropdown(name, ord, cb)
             else
                 sel = nil; val.Text = "(empty)"
             end
-            bd(); if exp then rs() end
+            bd()
+            if exp then rs() end
         end,
     }
 end
@@ -291,19 +343,39 @@ local CDN = "https://cdn.jsdelivr.net/gh/"..CFG.REPO.."@"..CFG.BRANCH.."/"
 local RAW = "https://raw.githubusercontent.com/"..CFG.REPO.."/"..CFG.BRANCH.."/"
 local hasFS = type(readfile)=="function" and type(writefile)=="function" and type(isfile)=="function"
 
-local function mkdir(p) if type(makefolder) ~= "function" then return end; local cur = ""; for _, x in ipairs(string.split(p, "/")) do cur = cur == "" and x or (cur.."/"..x); pcall(makefolder, cur) end end
-local function rcache(k) if not hasFS or not isfile(CFG.CACHE.."/"..k) then return nil end; local ok, s = pcall(readfile, CFG.CACHE.."/"..k); return ok and type(s) == "string" and s or nil end
-local function wcache(k, s) if not hasFS then return end; pcall(mkdir, CFG.CACHE); pcall(writefile, CFG.CACHE.."/"..k, s) end
+local function mkdir(p)
+    if type(makefolder) ~= "function" then return end
+    local cur = ""
+    for _, x in ipairs(string.split(p, "/")) do
+        cur = cur == "" and x or (cur.."/"..x)
+        pcall(makefolder, cur)
+    end
+end
+local function rcache(k)
+    if not hasFS or not isfile(CFG.CACHE.."/"..k) then return nil end
+    local ok, s = pcall(readfile, CFG.CACHE.."/"..k)
+    return ok and type(s) == "string" and s or nil
+end
+local function wcache(k, s)
+    if not hasFS then return end
+    pcall(mkdir, CFG.CACHE)
+    pcall(writefile, CFG.CACHE.."/"..k, s)
+end
 
 local function fetchRaw(rel, key, bust)
     local sfx = bust and ((rel:find("%?") and "&" or "?").."_t="..os.time()) or ""
     for _, b in ipairs{CDN, RAW} do
         if type(game.HttpGet) == "function" then
             local ok, r = pcall(function() return game:HttpGet(b..rel..sfx) end)
-            if ok and type(r) == "string" and #r > 0 then r = stripBOM(r); if key then wcache(key, r) end; return r, true end
+            if ok and type(r) == "string" and #r > 0 then
+                r = stripBOM(r)
+                if key then wcache(key, r) end
+                return r, true
+            end
         end
     end
-    local c = key and rcache(key); if c then return stripBOM(c), false end
+    local c = key and rcache(key)
+    if c then return stripBOM(c), false end
     return nil, false
 end
 local function fetchJSON(rel, key, bust)
@@ -313,12 +385,18 @@ local function fetchJSON(rel, key, bust)
             local ok, r = pcall(function() return game:HttpGet(b..rel..sfx) end)
             if ok and type(r) == "string" and #r > 0 then
                 local d = parseJSON(r)
-                if d then if key then wcache(key, stripBOM(r)) end; return d, (b == CDN and "cdn" or "raw") end
+                if d then
+                    if key then wcache(key, stripBOM(r)) end
+                    return d, (b == CDN and "cdn" or "raw")
+                end
             end
         end
     end
     local c = key and rcache(key)
-    if c then local d = parseJSON(c); if d then return d, "cache" end end
+    if c then
+        local d = parseJSON(c)
+        if d then return d, "cache" end
+    end
     return nil, "offline"
 end
 
@@ -330,13 +408,17 @@ local hubUnloaded = false
 
 local function fullUnload()
     if hubUnloaded then return end
-    hubUnloaded = true; alive = false
+    hubUnloaded = true
+    alive = false
     runU(true)
     table.clear(ses.ge); table.clear(ses.gs); table.clear(ses.gg)
     for _, t in ipairs(threads) do pcall(function() task.cancel(t) end) end
     table.clear(threads)
     if gui then pcall(function() gui:Destroy() end); gui = nil end
-    if getgenv().OneIQ_Key then pcall(function() getgenv().OneIQ_Key:Disconnect() end); getgenv().OneIQ_Key = nil end
+    if getgenv().OneIQ_Key then
+        pcall(function() getgenv().OneIQ_Key:Disconnect() end)
+        getgenv().OneIQ_Key = nil
+    end
     warn("[1IQ] fully unloaded")
 end
 getgenv().OneIQ_Unload = fullUnload
@@ -345,7 +427,10 @@ local function selectScript(t)
     st.scriptData = nil
     if st.gameData and st.gameData.scripts then
         for _, s in ipairs(toList(st.gameData.scripts)) do
-            if lbl(s.title or s.name or s.file) == lbl(t) then st.scriptData = s; break end
+            if lbl(s.title or s.name or s.file) == lbl(t) then
+                st.scriptData = s
+                break
+            end
         end
     end
 end
@@ -353,7 +438,9 @@ end
 local function scriptCandidates(g, s)
     local cands = {}
     local function add(p)
-        if type(p) == "string" and p ~= "" and not table.find(cands, p) then cands[#cands+1] = p end
+        if type(p) == "string" and p ~= "" and not table.find(cands, p) then
+            cands[#cands+1] = p
+        end
     end
     add(s.path); add(s.file)
     local sname = lbl(s.name or "")
@@ -365,7 +452,10 @@ local function scriptCandidates(g, s)
     if sname ~= "" and sname ~= "?" then
         if not sname:find("%.lua$") then sname = sname..".lua" end
         add(sname)
-        if sid ~= "" and sid ~= "?" then add("scripts/"..sid.."/"..sname); add(sid.."/"..sname) end
+        if sid ~= "" and sid ~= "?" then
+            add("scripts/"..sid.."/"..sname)
+            add(sid.."/"..sname)
+        end
     end
     return cands
 end
@@ -374,7 +464,7 @@ local function launch()
     if st.busy or hubUnloaded then return end
     local g, s = st.gameData, st.scriptData
     if not g or not s then
-        notify("Error", "Выбери игру и скрипт")
+        notify("Error", "Select game and script")
         setStatus("no game/script selected")
         return
     end
@@ -383,14 +473,14 @@ local function launch()
     setStatus("fetching "..name.."...")
     local cands = scriptCandidates(g, s)
     if #cands == 0 then cands = {"rivals.lua"} end
-    local src, used = nil, nil
+    local src = nil
     for _, c in ipairs(cands) do
         local r = fetchRaw(c, nil, false)
-        if r then src, used = r, c; break end
+        if r then src = r; break end
     end
     if not src then
-        warn("[1IQ] load fail: "..name.." (tried "..#cands.." paths)")
-        notify("Load Failed", name.." не найден в репо")
+        warn("[1IQ] load fail: "..name)
+        notify("Load Failed", name.." not found in repo")
         setStatus("failed: "..name)
         st.busy = false
         return
@@ -414,16 +504,23 @@ end
 
 local function selectGame(t, auto)
     st.gameData = nil
-    for _, g in ipairs(st.games) do if lbl(g.title or g.id) == lbl(t) then st.gameData = g; break end end
+    for _, g in ipairs(st.games) do
+        if lbl(g.title or g.id) == lbl(t) then st.gameData = g; break end
+    end
     local opts = {}
     if st.gameData and st.gameData.scripts then
-        for _, s in ipairs(toList(st.gameData.scripts)) do opts[#opts+1] = lbl(s.title or s.name or s.file or "?") end
+        for _, s in ipairs(toList(st.gameData.scripts)) do
+            opts[#opts+1] = lbl(s.title or s.name or s.file or "?")
+        end
     end
     scriptDD:Refresh(opts)
     if opts[1] then
-        scriptDD:Set(opts[1]); selectScript(opts[1])
+        scriptDD:Set(opts[1])
+        selectScript(opts[1])
         if auto and #opts == 1 then task.defer(launch) end
-    else st.scriptData = nil end
+    else
+        st.scriptData = nil
+    end
 end
 
 local function loadManifest(bust)
@@ -433,48 +530,64 @@ local function loadManifest(bust)
     if not d then
         st.games = {}; gameDD:Refresh({}); scriptDD:Refresh({})
         warn("[1IQ] manifest fail: "..st.source)
-        notify("Manifest Error", "Не удалось загрузить manifest.json")
+        notify("Manifest Error", "Failed to load manifest.json")
         setStatus("manifest fail: "..st.source)
         return
     end
     local games = d.games or d
     st.games = toList(games)
     local list = {}
-    for _, g in ipairs(st.games) do list[#list+1] = lbl(g.title or g.id or "?") end
+    for _, g in ipairs(st.games) do
+        list[#list+1] = lbl(g.title or g.id or "?")
+    end
     gameDD:Refresh(list)
-    if list[1] then gameDD:Set(list[1]); selectGame(list[1], false) else scriptDD:Refresh({}) end
+    if list[1] then
+        gameDD:Set(list[1])
+        selectGame(list[1], false)
+    else
+        scriptDD:Refresh({})
+    end
     warn("[1IQ] loaded: "..#list.." games ("..st.source..")")
-    notify("Manifest", #list.." game(s) · "..st.source)
-    setStatus(#list.." games · "..st.source)
+    notify("Manifest", #list.." game(s) - "..st.source)
+    setStatus(#list.." games - "..st.source)
 end
 
 section("SELECT", 1)
 gameDD = dropdown("Game", 2, function(o) selectGame(o, true) end)
 scriptDD = dropdown("Script", 3, function(o)
     selectScript(o)
-    if #toList((st.gameData and st.gameData.scripts) or {}) == 1 then task.defer(launch) end
+    if #toList((st.gameData and st.gameData.scripts) or {}) == 1 then
+        task.defer(launch)
+    end
 end)
 section("ACTIONS", 4)
 button("RUN SELECTED", 5, true, launch)
 button("Reload Manifest", 6, false, function() loadManifest(true) end)
 button("Unload All", 7, false, fullUnload)
 
-if getgenv().OneIQ_Key then pcall(function() getgenv().OneIQ_Key:Disconnect() end) end
+if getgenv().OneIQ_Key then
+    pcall(function() getgenv().OneIQ_Key:Disconnect() end)
+end
 getgenv().OneIQ_Key = UIS.InputBegan:Connect(function(i)
     if hubUnloaded then return end
     if UIS:GetFocusedTextBox() then return end
-    if i.KeyCode == Enum.KeyCode.U then task.defer(fullUnload)
-    elseif i.KeyCode == Enum.KeyCode.R and gui then task.defer(function() loadManifest(true) end) end
+    if i.KeyCode == Enum.KeyCode.U then
+        task.defer(fullUnload)
+    elseif i.KeyCode == Enum.KeyCode.R and gui then
+        task.defer(function() loadManifest(true) end)
+    end
 end)
 
 UIS.InputBegan:Connect(function(i, gp)
     if gp then return end
-    if i.KeyCode == Enum.KeyCode.B and gui then gui.Enabled = not gui.Enabled end
+    if i.KeyCode == Enum.KeyCode.B and gui then
+        gui.Enabled = not gui.Enabled
+    end
 end)
 
 task.spawn(function()
     pcall(mkdir, CFG.CACHE)
     loadManifest(false)
     task.wait(0.2)
-    warn("[1IQ] ready · B toggle · R reload · U unload")
-end)ц
+    warn("[1IQ] ready - B toggle, R reload, U unload")
+end)
