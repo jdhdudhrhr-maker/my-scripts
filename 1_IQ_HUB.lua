@@ -1,5 +1,5 @@
-﻿-- Cosmic Hub (monochrome + cosmic bg) | self-contained UI lib + multi-game launcher
--- Xeno (Windows) | B: toggle UI | R: reload manifest | U: unload all
+-- 1 IQ Hub | monochrome cosmic
+-- B: toggle UI | R: reload manifest | U: unload all
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -51,19 +51,26 @@ local function hairline(p, transparency)
     }, p)
 end
 
--- ---------- Window ----------
 function CosmicUI:CreateWindow(opts)
     opts = opts or {}
     local win = setmetatable({ tabs = {}, currentTab = nil }, CosmicUI)
     win.W = opts.Width or 520
     win.H = opts.Height or 420
 
+    local guiParent
+    if type(gethui) == "function" then
+        local ok, h = pcall(gethui)
+        guiParent = (ok and h) or LP:WaitForChild("PlayerGui")
+    else
+        guiParent = LP:WaitForChild("PlayerGui")
+    end
+
     win.gui = inst("ScreenGui", {
         Name = opts.Name or "UI",
         ResetOnSpawn = false,
         IgnoreGuiInset = true,
         ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-    }, LP:WaitForChild("PlayerGui"))
+    }, guiParent)
 
     win.root = inst("Frame", {
         AnchorPoint = Vector2.new(0.5, 0.5),
@@ -90,7 +97,6 @@ function CosmicUI:CreateWindow(opts)
         ClipsDescendants = true,
     }, win.root)
 
-    -- nebulous diagonal band (very faint)
     local band = inst("Frame", {
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.new(0.5, 0, 0.55, 0),
@@ -109,7 +115,6 @@ function CosmicUI:CreateWindow(opts)
         Rotation = 90,
     }, band)
 
-    -- orbital arcs
     local function makeRing(pos, size, period, dir)
         local ring = inst("Frame", {
             AnchorPoint = Vector2.new(0.5, 0.5),
@@ -141,7 +146,6 @@ function CosmicUI:CreateWindow(opts)
     makeRing(UDim2.new(0.85, 0, 0.15, 0), 200, 45, 1)
     makeRing(UDim2.new(0.12, 0, 0.9, 0), 140, 60, -1)
 
-    -- layered starfield
     local starData = {}
     local layerDefs = {
         { count = 45, minS = 1, maxS = 1, minA = 0.55, maxA = 0.85 },
@@ -163,7 +167,6 @@ function CosmicUI:CreateWindow(opts)
         end
     end
 
-    -- twinkle
     task.spawn(function()
         while starLayer.Parent do
             task.wait(0.3)
@@ -179,7 +182,6 @@ function CosmicUI:CreateWindow(opts)
         end
     end)
 
-    -- shooting stars
     local function spawnShootingStar()
         local startX = math.random(10, 70) / 100
         local startY = math.random(0, 40) / 100
@@ -218,7 +220,6 @@ function CosmicUI:CreateWindow(opts)
             spawnShootingStar()
         end
     end)
-    -- ======================================================
 
     -- title bar
     win.titleBar = inst("Frame", {
@@ -285,7 +286,6 @@ function CosmicUI:CreateWindow(opts)
     local minBtn = winBtn("–", -64, nil)
     winBtn("×", -36, function() win.gui.Enabled = false end)
 
-    -- drag
     local dragging, dragStart, startPos
     win.titleBar.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -307,7 +307,6 @@ function CosmicUI:CreateWindow(opts)
         end
     end)
 
-    -- separator под header
     inst("Frame", {
         Size = UDim2.new(1, -32, 0, 1),
         Position = UDim2.new(0, 16, 0, 44),
@@ -316,7 +315,6 @@ function CosmicUI:CreateWindow(opts)
         BorderSizePixel = 0,
     }, win.root)
 
-    -- tab bar
     win.tabBar = inst("Frame", {
         Position = UDim2.new(0, 0, 0, 45),
         Size = UDim2.new(1, 0, 0, 32),
@@ -330,7 +328,6 @@ function CosmicUI:CreateWindow(opts)
         SortOrder = Enum.SortOrder.LayoutOrder,
     }, win.tabBar)
 
-    -- content
     win.content = inst("Frame", {
         Position = UDim2.new(0, 0, 0, 80),
         Size = UDim2.new(1, 0, 1, -80),
@@ -338,7 +335,6 @@ function CosmicUI:CreateWindow(opts)
         ClipsDescendants = true,
     }, win.root)
 
-    -- notifications
     win.notifArea = inst("Frame", {
         AnchorPoint = Vector2.new(1, 1),
         Position = UDim2.new(1, -24, 1, -24),
@@ -353,7 +349,6 @@ function CosmicUI:CreateWindow(opts)
         SortOrder = Enum.SortOrder.LayoutOrder,
     }, win.notifArea)
 
-    -- minimize
     local minimized = false
     minBtn.MouseButton1Click:Connect(function()
         minimized = not minimized
@@ -408,7 +403,6 @@ function CosmicUI:Notify(opts)
     end)
 end
 
--- ---------- Tab ----------
 function CosmicUI:CreateTab(name, order)
     local tab = setmetatable({ name = name, win = self, order = order or (#self.tabs + 1) }, self)
     self.tabs[#self.tabs + 1] = tab
@@ -493,7 +487,6 @@ function CosmicUI:Toggle()
     self.gui.Enabled = not self.gui.Enabled
 end
 
--- ---------- Tab widgets ----------
 function CosmicUI:CreateSection(name, order)
     return inst("TextLabel", {
         Size = UDim2.new(1, 0, 0, 18),
@@ -949,24 +942,18 @@ function CosmicUI:CreateDropdown(opts)
 end
 
 -- =================================================================
---  HUB (uses CosmicUI)
+--  HUB (1 IQ)
 -- =================================================================
 
 local CONFIG = {
     REPO = "jdhdudhrhr-maker/my-scripts",
     BRANCH = "main",
-    USE_CDN = true,
     MANIFEST = "manifest.json",
     CACHE_DIR = "hub/cache",
 }
 
-local function buildBase()
-    if CONFIG.USE_CDN then
-        return string.format("https://cdn.jsdelivr.net/gh/%s@%s/", CONFIG.REPO, CONFIG.BRANCH)
-    end
-    return string.format("https://raw.githubusercontent.com/%s/%s/", CONFIG.REPO, CONFIG.BRANCH)
-end
-local BASE = buildBase()
+local CDN_BASE = string.format("https://cdn.jsdelivr.net/gh/%s@%s/", CONFIG.REPO, CONFIG.BRANCH)
+local RAW_BASE = string.format("https://raw.githubusercontent.com/%s/%s/", CONFIG.REPO, CONFIG.BRANCH)
 
 local hasFS = type(readfile) == "function" and type(writefile) == "function" and type(isfile) == "function"
 
@@ -994,21 +981,36 @@ local function writeCache(key, content)
     pcall(writefile, CONFIG.CACHE_DIR .. "/" .. key, content)
 end
 
-local function fetchURL(url, cacheKey, opts)
-    opts = opts or {}
-    if opts.bust then
-        url = url .. (url:find("?") and "&" or "?") .. "_t=" .. tostring(os.time())
+local function stripBOM(s)
+    if type(s) == "string" and s:sub(1, 3) == "\239\187\191" then
+        return s:sub(4)
     end
+    return s
+end
+
+local function fetchPath(relPath, cacheKey, opts)
+    opts = opts or {}
+    local suffix = ""
+    if opts.bust then
+        suffix = (relPath:find("%?") and "&" or "?") .. "_t=" .. tostring(os.time())
+    end
+    local urls = {
+        CDN_BASE .. relPath .. suffix,
+        RAW_BASE .. relPath .. suffix,
+    }
     if type(game.HttpGet) == "function" then
-        local ok, r = pcall(function() return game:HttpGet(url) end)
-        if ok and type(r) == "string" and #r > 0 then
-            if cacheKey then writeCache(cacheKey, r) end
-            return r, true
+        for _, url in ipairs(urls) do
+            local ok, r = pcall(function() return game:HttpGet(url) end)
+            if ok and type(r) == "string" and #r > 0 then
+                r = stripBOM(r)
+                if cacheKey then writeCache(cacheKey, r) end
+                return r, true
+            end
         end
     end
     if cacheKey then
         local c = readCache(cacheKey)
-        if c then return c, false end
+        if c then return stripBOM(c), false end
     end
     return nil, false
 end
@@ -1016,14 +1018,14 @@ end
 getgenv().HubUnload = getgenv().HubUnload or {}
 
 local Window = CosmicUI:CreateWindow({
-    Name = "1 IQ HUB",
+    Name = "1 IQ",
     Subtitle = "COSMIC // MULTI-GAME",
     Width = 520,
     Height = 420,
     ToggleKey = Enum.KeyCode.B,
 })
 
-local HubTab = Window:CreateTab("1 IQ HUB", 1)
+local HubTab = Window:CreateTab("1 IQ", 1)
 local InfoTab = Window:CreateTab("INFO", 2)
 
 local state = {
@@ -1104,27 +1106,22 @@ local function launchSelected()
         return
     end
     state.launchBusy = true
-    local url
-    if scr.path then
-        url = BASE .. scr.path
-    else
-        url = BASE .. string.format("scripts/%s/%s", game.id, scr.name)
-    end
+    local relPath = scr.path or string.format("scripts/%s/%s", game.id, scr.name)
     local cacheKey = (game.id or "game") .. "_" .. (scr.name or scr.title or "script")
     local displayName = scr.title or scr.name or "script"
-    local src, fromNet = fetchURL(url, cacheKey)
+    local src, fromNet = fetchPath(relPath, cacheKey)
     if not src then
-        warn("[Hub] Не удалось загрузить " .. displayName)
+        warn("[1IQ] Не удалось загрузить " .. displayName)
         Window:Notify({ Title = "Load Failed", Content = displayName })
     else
         local fn, err = loadstring(src, "=" .. displayName)
         if not fn then
-            warn("[Hub] Compile error " .. displayName .. ": " .. tostring(err))
+            warn("[1IQ] Compile error " .. displayName .. ": " .. tostring(err))
             Window:Notify({ Title = "Compile Error", Content = tostring(err) })
         else
-            local ok, err2 = pcall(fn)
+            local ok, err2 = xpcall(fn, debug.traceback)
             if not ok then
-                warn("[Hub] Runtime error " .. displayName .. ": " .. tostring(err2))
+                warn("[1IQ] Runtime error " .. displayName .. ": " .. tostring(err2))
                 Window:Notify({ Title = "Runtime Error", Content = tostring(err2) })
             else
                 Window:Notify({ Title = "Launched", Content = displayName .. (fromNet and " (online)" or " (cache)") })
@@ -1143,22 +1140,18 @@ local function unloadAll()
 end
 
 local function loadManifest(opts)
-    if CONFIG.REPO:find("USERNAME") then
-        state.source = "config missing"
-        Window:Notify({ Title = "Config", Content = "Впиши REPO в CONFIG" })
-        return
-    end
-    local raw, fromNet = fetchURL(BASE .. CONFIG.MANIFEST, CONFIG.MANIFEST, opts)
+    local raw, fromNet = fetchPath(CONFIG.MANIFEST, CONFIG.MANIFEST, opts)
     if not raw then
         state.manifest = nil
         state.source = "offline"
-        Window:Notify({ Title = "Offline", Content = "Не удалось загрузить манифест" })
+        Window:Notify({ Title = "Offline", Content = "Не удалось загрузить manifest.json" })
         return
     end
     local ok, data = pcall(function() return HttpService:JSONDecode(raw) end)
     if not ok or type(data) ~= "table" then
         state.manifest = nil
         state.source = "invalid json"
+        Window:Notify({ Title = "JSON Error", Content = "manifest.json сломан" })
         return
     end
     state.manifest = data
@@ -1229,5 +1222,5 @@ task.spawn(function()
     loadManifest()
     task.wait(0.2)
     updateInfo()
-    Window:Notify({ Title = "Hub Ready", Content = "B toggle · R reload · U unload" })
+    Window:Notify({ Title = "1 IQ", Content = "B toggle · R reload · U unload" })
 end)
