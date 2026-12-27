@@ -953,7 +953,7 @@ end
 -- =================================================================
 
 local CONFIG = {
-    REPO = "USERNAME/REPO",
+    REPO = "jdhdudhrhr-maker/my-scripts",
     BRANCH = "main",
     USE_CDN = true,
     MANIFEST = "manifest.json",
