@@ -45,7 +45,31 @@ local function toList(t)
     return o
 end
 
--- Unload
+local function stripBOM(s)
+    if type(s) == "string" and s:sub(1, 3) == "\239\187\191" then return s:sub(4) end
+    return s
+end
+
+local function parseJSON(str)
+    if type(str) ~= "string" then return nil end
+    str = stripBOM(str)
+    local ok, res = pcall(function() return HS:JSONDecode(str) end)
+    if ok and type(res) == "table" then return res end
+    -- fallback: JSON -> Lua table literal
+    local s = str
+    s = s:gsub('"([^"\\]+)"%s*:', '["%1"]=')
+    s = s:gsub('%[', '{'):gsub('%]', '}')
+    s = s:gsub('%f[%w]null%f[%W]', 'nil')
+    s = s:gsub('%f[%w]true%f[%W]', 'true')
+    s = s:gsub('%f[%w]false%f[%W]', 'false')
+    local fn = loadstring("return " .. s)
+    if not fn then return nil end
+    local ok2, res2 = pcall(fn)
+    if ok2 and type(res2) == "table" then return res2 end
+    return nil
+end
+
+-- Unload manager
 local ses = {un={}, th={}, cn={}, gu={}, ge={}, gs={}, gg={}}
 local function cG()
     local o = {}
@@ -120,7 +144,7 @@ end
 local gui = inst("ScreenGui", {Name="1IQ", ResetOnSpawn=false, IgnoreGuiInset=true, ZIndexBehavior=Enum.ZIndexBehavior.Sibling}, LP:WaitForChild("PlayerGui"))
 if type(gethui) == "function" then local ok, h = pcall(gethui); if ok and h then gui.Parent = h end end
 
-local root = inst("Frame", {AnchorPoint=Vector2.new(0.5,0.5), Position=UDim2.new(0.5,0,0.5,0), Size=UDim2.new(0,520,0,400), BackgroundColor3=T.bg1, BorderSizePixel=0, ClipsDescendants=true}, gui)
+local root = inst("Frame", {AnchorPoint=Vector2.new(0.5,0.5), Position=UDim2.new(0.5,0,0.5,0), Size=UDim2.new(0,520,0,420), BackgroundColor3=T.bg1, BorderSizePixel=0, ClipsDescendants=true}, gui)
 corner(root, 10)
 inst("UIGradient", {Color=ColorSequence.new({ColorSequenceKeypoint.new(0,T.bg1), ColorSequenceKeypoint.new(1,T.bg2)}), Rotation=90}, root)
 strk(root, 0.75)
@@ -171,9 +195,14 @@ end)
 
 inst("Frame", {Size=UDim2.new(1,-32,0,1), Position=UDim2.new(0,16,0,44), BackgroundColor3=T.text, BackgroundTransparency=0.88, BorderSizePixel=0, ZIndex=3}, root)
 
-local content = inst("Frame", {Position=UDim2.new(0,0,0,54), Size=UDim2.new(1,0,1,-54), BackgroundTransparency=1, ZIndex=2}, root)
+local content = inst("Frame", {Position=UDim2.new(0,0,0,54), Size=UDim2.new(1,0,1,-80), BackgroundTransparency=1, ZIndex=2}, root)
 inst("UIPadding", {PaddingLeft=UDim.new(0,16), PaddingRight=UDim.new(0,16), PaddingTop=UDim.new(0,8), PaddingBottom=UDim.new(0,16)}, content)
 inst("UIListLayout", {Padding=UDim.new(0,6), SortOrder=Enum.SortOrder.LayoutOrder}, content)
+
+local statusLbl = inst("TextLabel", {Size=UDim2.new(1,-32,0,18), Position=UDim2.new(0,16,1,-24), BackgroundTransparency=1, Text="STATUS: loading...", TextColor3=T.dim, TextSize=9, Font=Enum.Font.GothamMedium, TextXAlignment=Enum.TextXAlignment.Left, ZIndex=3}, root)
+local function setStatus(t)
+    if statusLbl then statusLbl.Text = "STATUS: " .. tostring(t) end
+end
 
 local notifArea = inst("Frame", {AnchorPoint=Vector2.new(1,1), Position=UDim2.new(1,-24,1,-24), Size=UDim2.new(0,280,0,0), AutomaticSize=Enum.AutomaticSize.Y, BackgroundTransparency=1, ZIndex=10}, gui)
 inst("UIListLayout", {Padding=UDim.new(0,6), VerticalAlignment=Enum.VerticalAlignment.Bottom, SortOrder=Enum.SortOrder.LayoutOrder}, notifArea)
@@ -181,9 +210,9 @@ local function notify(title, content, dur)
     if not notifArea or not notifArea.Parent then return end
     local n = inst("Frame", {Size=UDim2.new(1,0,0,50), BackgroundColor3=T.panel, BackgroundTransparency=0.05, BorderSizePixel=0, ZIndex=10}, notifArea)
     corner(n, 6); strk(n, 0.7)
-    inst("TextLabel", {Size=UDim2.new(1,-20,0,16), Position=UDim2.new(0,10,0,6), BackgroundTransparency=1, Text=title, TextColor3=T.text, TextSize=12, Font=Enum.Font.GothamBold, TextXAlignment=Enum.TextXAlignment.Left, ZIndex=10}, n)
-    inst("TextLabel", {Size=UDim2.new(1,-20,0,16), Position=UDim2.new(0,10,0,24), BackgroundTransparency=1, Text=content, TextColor3=T.mid, TextSize=10, Font=Enum.Font.GothamMedium, TextXAlignment=Enum.TextXAlignment.Left, TextTruncate=Enum.TextTruncate.AtEnd, ZIndex=10}, n)
-    task.delay(dur or 3, function() if n.Parent then n:Destroy() end end)
+    inst("TextLabel", {Size=UDim2.new(1,-20,0,16), Position=UDim2.new(0,10,0,6), BackgroundTransparency=1, Text=tostring(title), TextColor3=T.text, TextSize=12, Font=Enum.Font.GothamBold, TextXAlignment=Enum.TextXAlignment.Left, ZIndex=10}, n)
+    inst("TextLabel", {Size=UDim2.new(1,-20,0,16), Position=UDim2.new(0,10,0,24), BackgroundTransparency=1, Text=tostring(content), TextColor3=T.mid, TextSize=10, Font=Enum.Font.GothamMedium, TextXAlignment=Enum.TextXAlignment.Left, TextTruncate=Enum.TextTruncate.AtEnd, ZIndex=10}, n)
+    task.delay(dur or 4, function() if n.Parent then n:Destroy() end end)
 end
 
 local function section(name, ord)
@@ -245,8 +274,12 @@ local function dropdown(name, ord, cb)
         Get=function() return sel end,
         Refresh=function(l)
             opts = l or {}
-            if sel ~= nil and not table.find(opts, sel) then sel = nil; val.Text = "(empty)" end
-            if #opts == 0 then val.Text = "(empty)" end
+            if #opts > 0 then
+                if sel == nil or not table.find(opts, sel) then sel = opts[1] end
+                val.Text = lbl(sel)
+            else
+                sel = nil; val.Text = "(empty)"
+            end
             bd(); if exp then rs() end
         end,
     }
@@ -261,7 +294,6 @@ local hasFS = type(readfile)=="function" and type(writefile)=="function" and typ
 local function mkdir(p) if type(makefolder) ~= "function" then return end; local cur = ""; for _, x in ipairs(string.split(p, "/")) do cur = cur == "" and x or (cur.."/"..x); pcall(makefolder, cur) end end
 local function rcache(k) if not hasFS or not isfile(CFG.CACHE.."/"..k) then return nil end; local ok, s = pcall(readfile, CFG.CACHE.."/"..k); return ok and type(s) == "string" and s or nil end
 local function wcache(k, s) if not hasFS then return end; pcall(mkdir, CFG.CACHE); pcall(writefile, CFG.CACHE.."/"..k, s) end
-local function stripBOM(s) if type(s) == "string" and s:sub(1, 3) == "\239\187\191" then return s:sub(4) end; return s end
 
 local function fetchRaw(rel, key, bust)
     local sfx = bust and ((rel:find("%?") and "&" or "?").."_t="..os.time()) or ""
@@ -280,14 +312,13 @@ local function fetchJSON(rel, key, bust)
         if type(game.HttpGet) == "function" then
             local ok, r = pcall(function() return game:HttpGet(b..rel..sfx) end)
             if ok and type(r) == "string" and #r > 0 then
-                r = stripBOM(r)
-                local okj, d = pcall(function() return HS:JSONDecode(r) end)
-                if okj and type(d) == "table" then if key then wcache(key, r) end; return d, (b == CDN and "cdn" or "raw") end
+                local d = parseJSON(r)
+                if d then if key then wcache(key, stripBOM(r)) end; return d, (b == CDN and "cdn" or "raw") end
             end
         end
     end
     local c = key and rcache(key)
-    if c then local okj, d = pcall(function() return HS:JSONDecode(stripBOM(c)) end); if okj and type(d) == "table" then return d, "cache" end end
+    if c then local d = parseJSON(c); if d then return d, "cache" end end
     return nil, "offline"
 end
 
@@ -314,26 +345,67 @@ local function selectScript(t)
     st.scriptData = nil
     if st.gameData and st.gameData.scripts then
         for _, s in ipairs(toList(st.gameData.scripts)) do
-            if lbl(s.title or s.name) == lbl(t) then st.scriptData = s; break end
+            if lbl(s.title or s.name or s.file) == lbl(t) then st.scriptData = s; break end
         end
     end
+end
+
+local function scriptCandidates(g, s)
+    local cands = {}
+    local function add(p)
+        if type(p) == "string" and p ~= "" and not table.find(cands, p) then cands[#cands+1] = p end
+    end
+    add(s.path); add(s.file)
+    local sname = lbl(s.name or "")
+    if sname:find("%.lua$") then add(sname) end
+    local sid = lbl(g.id or g.name or "")
+    local stitle = lbl(g.title or "")
+    if sid ~= "" and sid ~= "?" then add(sid..".lua") end
+    if stitle ~= "" and stitle ~= "?" then add(stitle:lower():gsub("%s+", "")..".lua") end
+    if sname ~= "" and sname ~= "?" then
+        if not sname:find("%.lua$") then sname = sname..".lua" end
+        add(sname)
+        if sid ~= "" and sid ~= "?" then add("scripts/"..sid.."/"..sname); add(sid.."/"..sname) end
+    end
+    return cands
 end
 
 local function launch()
     if st.busy or hubUnloaded then return end
     local g, s = st.gameData, st.scriptData
-    if not g or not s then warn("[1IQ] выбери игру и скрипт"); return end
+    if not g or not s then
+        notify("Error", "Выбери игру и скрипт")
+        setStatus("no game/script selected")
+        return
+    end
     st.busy = true
-    runU(true)
-    local rel = lbl(s.path or ("scripts/"..lbl(g.id).."/"..lbl(s.name)))
-    local key = lbl(g.id).."_"..lbl(s.name or s.title or "s")
     local name = lbl(s.title or s.name or "script")
-    local src = fetchRaw(rel, key)
-    if not src then warn("[1IQ] load fail: "..name); st.busy = false; return end
-    pcall(function() gui:Destroy() end); gui = nil
-    snapB()
+    setStatus("fetching "..name.."...")
+    local cands = scriptCandidates(g, s)
+    if #cands == 0 then cands = {"rivals.lua"} end
+    local src, used = nil, nil
+    for _, c in ipairs(cands) do
+        local r = fetchRaw(c, nil, false)
+        if r then src, used = r, c; break end
+    end
+    if not src then
+        warn("[1IQ] load fail: "..name.." (tried "..#cands.." paths)")
+        notify("Load Failed", name.." не найден в репо")
+        setStatus("failed: "..name)
+        st.busy = false
+        return
+    end
     local fn, err = loadstring(src, "="..name)
-    if not fn then warn("[1IQ] compile: "..tostring(err)); st.busy = false; return end
+    if not fn then
+        warn("[1IQ] compile: "..tostring(err))
+        notify("Compile Error", tostring(err))
+        setStatus("compile error")
+        st.busy = false
+        return
+    end
+    runU(true)
+    if gui then pcall(function() gui:Destroy() end); gui = nil end
+    snapB()
     local ok, err2 = xpcall(fn, debug.traceback)
     if not ok then warn("[1IQ] runtime: "..tostring(err2)) end
     capU()
@@ -345,7 +417,7 @@ local function selectGame(t, auto)
     for _, g in ipairs(st.games) do if lbl(g.title or g.id) == lbl(t) then st.gameData = g; break end end
     local opts = {}
     if st.gameData and st.gameData.scripts then
-        for _, s in ipairs(toList(st.gameData.scripts)) do opts[#opts+1] = lbl(s.title or s.name or "?") end
+        for _, s in ipairs(toList(st.gameData.scripts)) do opts[#opts+1] = lbl(s.title or s.name or s.file or "?") end
     end
     scriptDD:Refresh(opts)
     if opts[1] then
@@ -355,11 +427,14 @@ local function selectGame(t, auto)
 end
 
 local function loadManifest(bust)
+    setStatus("loading manifest...")
     local d, src = fetchJSON(CFG.MANIFEST, CFG.MANIFEST, bust)
     st.source = src or "offline"
     if not d then
         st.games = {}; gameDD:Refresh({}); scriptDD:Refresh({})
         warn("[1IQ] manifest fail: "..st.source)
+        notify("Manifest Error", "Не удалось загрузить manifest.json")
+        setStatus("manifest fail: "..st.source)
         return
     end
     local games = d.games or d
@@ -367,9 +442,10 @@ local function loadManifest(bust)
     local list = {}
     for _, g in ipairs(st.games) do list[#list+1] = lbl(g.title or g.id or "?") end
     gameDD:Refresh(list)
-    if list[1] then gameDD:Set(list[1]); selectGame(list[1], false)
-    else scriptDD:Refresh({}) end
+    if list[1] then gameDD:Set(list[1]); selectGame(list[1], false) else scriptDD:Refresh({}) end
     warn("[1IQ] loaded: "..#list.." games ("..st.source..")")
+    notify("Manifest", #list.." game(s) · "..st.source)
+    setStatus(#list.." games · "..st.source)
 end
 
 section("SELECT", 1)
@@ -401,4 +477,4 @@ task.spawn(function()
     loadManifest(false)
     task.wait(0.2)
     warn("[1IQ] ready · B toggle · R reload · U unload")
-end)
+end)ц
