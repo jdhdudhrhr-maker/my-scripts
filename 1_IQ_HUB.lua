@@ -1,18 +1,26 @@
--- 1 IQ Hub | monochrome cosmic | B toggle, R reload, U unload & close
+-- 1 IQ Hub | monochrome cosmic | B: toggle, R: reload, U: full unload
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local HttpService = game:GetService("HttpService")
 local LP = Players.LocalPlayer
 
-local CosmicUI = {}
-CosmicUI.__index = CosmicUI
+local alive = true
+local threads = {}
+
+local function trackThread(fn)
+    local t = task.spawn(fn)
+    threads[#threads + 1] = t
+    return t
+end
+
 local T = {
     bg1 = Color3.fromRGB(11, 12, 17), bg2 = Color3.fromRGB(4, 5, 8),
     panel = Color3.fromRGB(12, 13, 19), hover = Color3.fromRGB(20, 22, 30),
     text = Color3.fromRGB(255, 255, 255), mid = Color3.fromRGB(190, 195, 205),
     dim = Color3.fromRGB(110, 115, 125), line = Color3.fromRGB(255, 255, 255),
 }
+
 local function inst(c, p, parent)
     local i = Instance.new(c)
     if p then for k, v in pairs(p) do pcall(function() i[k] = v end) end end
@@ -22,55 +30,106 @@ end
 local function corner(p, r) return inst("UICorner", { CornerRadius = UDim.new(0, r or 6) }, p) end
 local function stroke(p, tr) return inst("UIStroke", { Color = T.line, Thickness = 1, Transparency = tr or 0.82, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, p) end
 
+local CosmicUI = {}
+CosmicUI.__index = CosmicUI
+
 function CosmicUI:CreateWindow(opts)
     opts = opts or {}
     local win = setmetatable({ tabs = {}, conns = {} }, CosmicUI)
     win.W, win.H = opts.Width or 520, opts.Height or 420
+
     local parent = LP:WaitForChild("PlayerGui")
-    if type(gethui) == "function" then local ok, h = pcall(gethui); if ok and h then parent = h end end
-    win.gui = inst("ScreenGui", { Name = opts.Name or "UI", ResetOnSpawn = false, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, parent)
-    win.root = inst("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0), Size = UDim2.new(0, win.W, 0, win.H), BackgroundColor3 = T.bg1, BorderSizePixel = 0, ClipsDescendants = true }, win.gui)
+    if type(gethui) == "function" then
+        local ok, h = pcall(gethui)
+        if ok and h then parent = h end
+    end
+
+    win.gui = inst("ScreenGui", {
+        Name = opts.Name or "UI", ResetOnSpawn = false,
+        IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+    }, parent)
+
+    win.root = inst("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0),
+        Size = UDim2.new(0, win.W, 0, win.H), BackgroundColor3 = T.bg1,
+        BorderSizePixel = 0, ClipsDescendants = true,
+    }, win.gui)
     corner(win.root, 10)
-    inst("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, T.bg1), ColorSequenceKeypoint.new(1, T.bg2) }), Rotation = 90 }, win.root)
+    inst("UIGradient", {
+        Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, T.bg1), ColorSequenceKeypoint.new(1, T.bg2) }),
+        Rotation = 90,
+    }, win.root)
     stroke(win.root, 0.75)
 
     local stars = inst("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 1 }, win.root)
+
     local function ring(pos, sz, per, dir)
         local r = inst("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = pos, Size = UDim2.new(0, sz, 0, sz), BackgroundTransparency = 1, ZIndex = 1 }, stars)
         inst("UICorner", { CornerRadius = UDim.new(1, 0) }, r)
         local st = inst("UIStroke", { Color = T.text, Thickness = 1, Transparency = 0.94 }, r)
-        inst("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.25, 0), NumberSequenceKeypoint.new(0.75, 0), NumberSequenceKeypoint.new(1, 1) }) }, st)
-        TweenService:Create(r, TweenInfo.new(per, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1), { Rotation = 360 * dir }):Play()
+        inst("UIGradient", {
+            Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.25, 0),
+                NumberSequenceKeypoint.new(0.75, 0), NumberSequenceKeypoint.new(1, 1),
+            }),
+        }, st)
+        local tw = TweenService:Create(r, TweenInfo.new(per, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1), { Rotation = 360 * dir })
+        tw:Play()
+        return tw
     end
-    ring(UDim2.new(0.85, 0, 0.15, 0), 200, 45, 1)
-    ring(UDim2.new(0.12, 0, 0.9, 0), 140, 60, -1)
+    local tw1 = ring(UDim2.new(0.85, 0, 0.15, 0), 200, 45, 1)
+    local tw2 = ring(UDim2.new(0.12, 0, 0.9, 0), 140, 60, -1)
 
     local starList = {}
     for i = 1, 70 do
         local s = (i % 8 == 0) and 2 or 1
         local a = 0.35 + math.random() * 0.5
-        local d = inst("Frame", { Size = UDim2.new(0, s, 0, s), Position = UDim2.new(math.random(), 0, math.random(), 0), BackgroundColor3 = T.text, BackgroundTransparency = a, BorderSizePixel = 0, ZIndex = 1 }, stars)
+        local d = inst("Frame", {
+            Size = UDim2.new(0, s, 0, s), Position = UDim2.new(math.random(), 0, math.random(), 0),
+            BackgroundColor3 = T.text, BackgroundTransparency = a, BorderSizePixel = 0, ZIndex = 1,
+        }, stars)
         starList[i] = { o = d, b = a }
     end
-    task.spawn(function()
-        while stars.Parent do
-            task.wait(0.3)
+
+    trackThread(function()
+        while alive and stars.Parent do
+            task.wait(0.25)
             for _ = 1, 4 do
                 local e = starList[math.random(1, #starList)]
-                if e and e.o.Parent then TweenService:Create(e.o, TweenInfo.new(0.5), { BackgroundTransparency = math.clamp(e.b + (math.random() - 0.5) * 0.5, 0.1, 0.95) }):Play() end
+                if e and e.o.Parent then
+                    TweenService:Create(e.o, TweenInfo.new(0.5), {
+                        BackgroundTransparency = math.clamp(e.b + (math.random() - 0.5) * 0.5, 0.1, 0.95),
+                    }):Play()
+                end
             end
         end
     end)
-    task.spawn(function()
-        while stars.Parent do
-            task.wait(math.random(4, 9))
+
+    trackThread(function()
+        while alive and stars.Parent do
+            task.wait(0.2)
+            local waitT = math.random(20, 45)
+            local elapsed = 0
+            while alive and stars.Parent and elapsed < waitT do
+                task.wait(0.2)
+                elapsed += 1
+            end
+            if not alive or not stars.Parent then break end
             local sx, sy = math.random(10, 70) / 100, math.random(0, 40) / 100
-            local ang = math.random(20, 55); local rad = math.rad(ang)
+            local ang = math.random(20, 55)
+            local rad = math.rad(ang)
             local dur = 1 + math.random() * 0.5
-            local line = inst("Frame", { Size = UDim2.new(0, math.random(50, 110), 0, 1), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(sx, 0, sy, 0), BackgroundColor3 = T.text, BackgroundTransparency = 0.3, BorderSizePixel = 0, Rotation = ang, ZIndex = 1 }, stars)
+            local line = inst("Frame", {
+                Size = UDim2.new(0, math.random(50, 110), 0, 1), AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.new(sx, 0, sy, 0), BackgroundColor3 = T.text,
+                BackgroundTransparency = 0.3, BorderSizePixel = 0, Rotation = ang, ZIndex = 1,
+            }, stars)
             corner(line, 100)
             local d = math.random(160, 320)
-            TweenService:Create(line, TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.new(sx + (math.cos(rad) * d) / win.W, 0, sy + (math.sin(rad) * d) / win.H, 0), BackgroundTransparency = 1 }):Play()
+            TweenService:Create(line, TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+                Position = UDim2.new(sx + (math.cos(rad) * d) / win.W, 0, sy + (math.sin(rad) * d) / win.H, 0),
+                BackgroundTransparency = 1,
+            }):Play()
             task.delay(dur + 0.1, function() if line.Parent then line:Destroy() end end)
         end
     end)
@@ -79,15 +138,19 @@ function CosmicUI:CreateWindow(opts)
     inst("Frame", { Size = UDim2.new(0, 2, 0, 26), Position = UDim2.new(0, 16, 0.5, -13), BackgroundColor3 = T.text, BorderSizePixel = 0, ZIndex = 3 }, win.bar)
     inst("TextLabel", { Size = UDim2.new(1, -140, 0, 20), Position = UDim2.new(0, 26, 0, 8), BackgroundTransparency = 1, Text = opts.Name or "UI", TextColor3 = T.text, TextSize = 15, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 }, win.bar)
     inst("TextLabel", { Size = UDim2.new(1, -140, 0, 12), Position = UDim2.new(0, 26, 0, 27), BackgroundTransparency = 1, Text = opts.Subtitle or "", TextColor3 = T.dim, TextSize = 9, Font = Enum.Font.GothamMedium, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 }, win.bar)
+
     local function wbtn(g, x, cb)
         local b = inst("TextButton", { Size = UDim2.new(0, 24, 0, 24), Position = UDim2.new(1, x, 0.5, -12), BackgroundColor3 = T.panel, BackgroundTransparency = 0.4, Text = g, TextColor3 = T.mid, TextSize = 14, Font = Enum.Font.GothamBold, AutoButtonColor = false, ZIndex = 3 }, win.bar)
-        corner(b, 4); if cb then b.MouseButton1Click:Connect(cb) end; return b
+        corner(b, 4)
+        if cb then b.MouseButton1Click:Connect(cb) end
+        return b
     end
     local minB = wbtn("–", -64, nil)
     wbtn("×", -36, function() win.gui.Enabled = false end)
     local min = false
     minB.MouseButton1Click:Connect(function()
-        min = not min; minB.Text = min and "+" or "–"
+        min = not min
+        minB.Text = min and "+" or "–"
         win.tabsBar.Visible, win.content.Visible = not min, not min
         win.root.Size = min and UDim2.new(0, win.W, 0, 44) or UDim2.new(0, win.W, 0, win.H)
     end)
@@ -111,11 +174,19 @@ function CosmicUI:CreateWindow(opts)
     inst("UIPadding", { PaddingLeft = UDim.new(0, 16) }, win.tabsBar)
     inst("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 18), VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }, win.tabsBar)
     win.content = inst("Frame", { Position = UDim2.new(0, 0, 0, 80), Size = UDim2.new(1, 0, 1, -80), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 2 }, win.root)
-    win.notifs = inst("Frame", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -24, 1, -24), Size = UDim2.new(0, 280, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, ZIndex = 10 }, win.gui)
+
+    win.notifs = inst("Frame", {
+        AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -24, 1, -24),
+        Size = UDim2.new(0, 280, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1, ZIndex = 10,
+    }, win.gui)
     inst("UIListLayout", { Padding = UDim.new(0, 6), VerticalAlignment = Enum.VerticalAlignment.Bottom, SortOrder = Enum.SortOrder.LayoutOrder }, win.notifs)
+
     win.conns[#win.conns + 1] = UIS.InputBegan:Connect(function(i, gp)
         if gp then return end
-        if i.KeyCode == (opts.ToggleKey or Enum.KeyCode.B) and win.gui and win.gui.Parent then win.gui.Enabled = not win.gui.Enabled end
+        if i.KeyCode == (opts.ToggleKey or Enum.KeyCode.B) and win.gui and win.gui.Parent then
+            win.gui.Enabled = not win.gui.Enabled
+        end
     end)
     return win
 end
@@ -123,13 +194,17 @@ end
 function CosmicUI:Destroy()
     for _, c in ipairs(self.conns) do pcall(function() c:Disconnect() end) end
     self.conns = {}
-    if self.gui then pcall(function() self.gui:Destroy() end); self.gui = nil end
+    if self.gui then
+        pcall(function() self.gui:Destroy() end)
+        self.gui = nil
+    end
 end
 
 function CosmicUI:Notify(o)
     if not self.notifs or not self.notifs.Parent then return end
     local n = inst("Frame", { Size = UDim2.new(1, 0, 0, 50), BackgroundColor3 = T.panel, BackgroundTransparency = 0.05, BorderSizePixel = 0, ZIndex = 10 }, self.notifs)
-    corner(n, 6); stroke(n, 0.7)
+    corner(n, 6)
+    stroke(n, 0.7)
     inst("TextLabel", { Size = UDim2.new(1, -20, 0, 16), Position = UDim2.new(0, 10, 0, 6), BackgroundTransparency = 1, Text = o.Title or "Notify", TextColor3 = T.text, TextSize = 12, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 10 }, n)
     inst("TextLabel", { Size = UDim2.new(1, -20, 0, 16), Position = UDim2.new(0, 10, 0, 24), BackgroundTransparency = 1, Text = o.Content or "", TextColor3 = T.mid, TextSize = 10, Font = Enum.Font.GothamMedium, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 10 }, n)
     task.delay(o.Duration or 3, function() if n.Parent then n:Destroy() end end)
@@ -168,7 +243,8 @@ end
 function CosmicUI:CreateButton(o)
     local prim = o.Primary or false
     local row = inst("TextButton", { Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = prim and T.text or T.panel, BackgroundTransparency = prim and 0 or 0.3, Text = "", AutoButtonColor = false, LayoutOrder = o.Order or 0, ZIndex = 2 }, self.page)
-    corner(row, 5); local st = stroke(row, prim and 1 or 0.82)
+    corner(row, 5)
+    local st = stroke(row, prim and 1 or 0.82)
     inst("TextLabel", { Size = UDim2.new(1, -24, 1, 0), Position = UDim2.new(0, 12, 0, 0), BackgroundTransparency = 1, Text = o.Name, TextColor3 = prim and Color3.new(0, 0, 0) or T.text, TextSize = 12, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 2 }, row)
     row.MouseButton1Click:Connect(function() if o.Callback then pcall(o.Callback) end end)
     row.MouseEnter:Connect(function()
@@ -185,12 +261,14 @@ end
 function CosmicUI:CreateDropdown(o)
     local cont = inst("Frame", { Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, LayoutOrder = o.Order or 0, ZIndex = 2 }, self.page)
     local btn = inst("TextButton", { Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = T.panel, BackgroundTransparency = 0.3, Text = "", AutoButtonColor = false, ZIndex = 2 }, cont)
-    corner(btn, 5); local st = stroke(btn, 0.82)
+    corner(btn, 5)
+    local st = stroke(btn, 0.82)
     inst("TextLabel", { Size = UDim2.new(0.4, -12, 1, 0), Position = UDim2.new(0, 12, 0, 0), BackgroundTransparency = 1, Text = o.Name, TextColor3 = T.dim, TextSize = 11, Font = Enum.Font.GothamMedium, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 2 }, btn)
     local val = inst("TextLabel", { Size = UDim2.new(0.6, -34, 1, 0), Position = UDim2.new(0.4, 0, 0, 0), BackgroundTransparency = 1, Text = "—", TextColor3 = T.text, TextSize = 12, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 2 }, btn)
     local arr = inst("TextLabel", { Size = UDim2.new(0, 18, 1, 0), Position = UDim2.new(1, -22, 0, 0), BackgroundTransparency = 1, Text = "▾", TextColor3 = T.dim, TextSize = 11, Font = Enum.Font.GothamBold, ZIndex = 2 }, btn)
     local optsF = inst("Frame", { Size = UDim2.new(1, 0, 0, 0), Position = UDim2.new(0, 0, 0, 38), BackgroundColor3 = T.panel, BackgroundTransparency = 0.05, Visible = false, ClipsDescendants = true, ZIndex = 3 }, cont)
-    corner(optsF, 5); stroke(optsF, 0.75)
+    corner(optsF, 5)
+    stroke(optsF, 0.75)
     inst("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, optsF)
     inst("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4) }, optsF)
     local sel, exp = o.CurrentOption, false
@@ -198,9 +276,12 @@ function CosmicUI:CreateDropdown(o)
         if exp then
             local n = #(o.Options or {})
             cont.Size = UDim2.new(1, 0, 0, 38 + n * 26 + 8)
-            optsF.Size = UDim2.new(1, 0, 0, n * 26 + 8); optsF.Visible = true
+            optsF.Size = UDim2.new(1, 0, 0, n * 26 + 8)
+            optsF.Visible = true
         else
-            cont.Size = UDim2.new(1, 0, 0, 34); optsF.Visible = false; optsF.Size = UDim2.new(1, 0, 0, 0)
+            cont.Size = UDim2.new(1, 0, 0, 34)
+            optsF.Visible = false
+            optsF.Size = UDim2.new(1, 0, 0, 0)
         end
     end
     local function build()
@@ -219,14 +300,16 @@ function CosmicUI:CreateDropdown(o)
     btn.MouseButton1Click:Connect(function() exp = not exp; arr.Text = exp and "▴" or "▾"; resize() end)
     btn.MouseEnter:Connect(function() TweenService:Create(btn, TweenInfo.new(0.1), { BackgroundTransparency = 0.1 }):Play(); st.Transparency = 0.55 end)
     btn.MouseLeave:Connect(function() TweenService:Create(btn, TweenInfo.new(0.1), { BackgroundTransparency = 0.3 }):Play(); st.Transparency = 0.82 end)
-    build(); val.Text = sel and tostring(sel) or "—"
+    build()
+    val.Text = sel and tostring(sel) or "—"
     return {
         Set = function(v) sel = v; val.Text = v and tostring(v) or "—" end,
         Get = function() return sel end,
         Refresh = function(list)
             o.Options = list or {}
             if sel and not table.find(o.Options, sel) then sel = nil; val.Text = "—" end
-            build(); if exp then resize() end
+            build()
+            if exp then resize() end
         end,
     }
 end
@@ -236,76 +319,150 @@ local CFG = { REPO = "jdhdudhrhr-maker/my-scripts", BRANCH = "main", MANIFEST = 
 local CDN = string.format("https://cdn.jsdelivr.net/gh/%s@%s/", CFG.REPO, CFG.BRANCH)
 local RAW = string.format("https://raw.githubusercontent.com/%s/%s/", CFG.REPO, CFG.BRANCH)
 local hasFS = type(readfile) == "function" and type(writefile) == "function" and type(isfile) == "function"
-local function mkdir(p) if type(makefolder) ~= "function" then return end; local cur = ""; for _, x in ipairs(string.split(p, "/")) do cur = cur == "" and x or (cur .. "/" .. x); pcall(makefolder, cur) end end
-local function readCache(k) if not hasFS or not isfile(CFG.CACHE .. "/" .. k) then return nil end; local ok, s = pcall(readfile, CFG.CACHE .. "/" .. k); return (ok and type(s) == "string") and s or nil end
-local function writeCache(k, s) if not hasFS then return end; pcall(mkdir, CFG.CACHE); pcall(writefile, CFG.CACHE .. "/" .. k, s) end
-local function stripBOM(s) if type(s) == "string" and s:sub(1, 3) == "\239\187\191" then return s:sub(4) end; return s end
+
+local function mkdir(p)
+    if type(makefolder) ~= "function" then return end
+    local cur = ""
+    for _, x in ipairs(string.split(p, "/")) do cur = cur == "" and x or (cur .. "/" .. x); pcall(makefolder, cur) end
+end
+local function readCache(k)
+    if not hasFS or not isfile(CFG.CACHE .. "/" .. k) then return nil end
+    local ok, s = pcall(readfile, CFG.CACHE .. "/" .. k)
+    return (ok and type(s) == "string") and s or nil
+end
+local function writeCache(k, s)
+    if not hasFS then return end
+    pcall(mkdir, CFG.CACHE); pcall(writefile, CFG.CACHE .. "/" .. k, s)
+end
+local function stripBOM(s)
+    if type(s) == "string" and s:sub(1, 3) == "\239\187\191" then return s:sub(4) end
+    return s
+end
 local function fetch(rel, key, bust)
     local sfx = bust and ((rel:find("%?") and "&" or "?") .. "_t=" .. os.time()) or ""
     for _, base in ipairs({ CDN, RAW }) do
         if type(game.HttpGet) == "function" then
             local ok, r = pcall(function() return game:HttpGet(base .. rel .. sfx) end)
-            if ok and type(r) == "string" and #r > 0 then r = stripBOM(r); if key then writeCache(key, r) end; return r, true end
+            if ok and type(r) == "string" and #r > 0 then
+                r = stripBOM(r)
+                if key then writeCache(key, r) end
+                return r, true
+            end
         end
     end
-    local c = key and readCache(key); if c then return stripBOM(c), false end
+    local c = key and readCache(key)
+    if c then return stripBOM(c), false end
     return nil, false
 end
+
 getgenv().HubUnload = getgenv().HubUnload or {}
 
 local W = CosmicUI:CreateWindow({ Name = "1 IQ", Subtitle = "COSMIC // MULTI-GAME", Width = 520, Height = 420, ToggleKey = Enum.KeyCode.B })
 local Tab = W:CreateTab("1 IQ", 1)
 local Info = W:CreateTab("INFO", 2)
-local st = { manifest = nil, source = "...", gameData = nil, scriptData = nil, busy = false, closed = false }
+local st = { manifest = nil, source = "...", gameData = nil, scriptData = nil, busy = false }
 local gameDD, scriptDD
+
+local unloaded = false
+local function unloadHub()
+    if unloaded then return end
+    unloaded = true
+    alive = false
+
+    if getgenv().HubUnload then
+        for _, fn in pairs(getgenv().HubUnload) do pcall(fn) end
+        table.clear(getgenv().HubUnload)
+    end
+
+    for _, t in ipairs(threads) do pcall(coroutine.close, t) end
+    table.clear(threads)
+
+    if W then
+        pcall(function() W:Destroy() end)
+        W = nil
+    end
+
+    if getgenv().OneIQ_Unload == unloadHub then
+        getgenv().OneIQ_Unload = nil
+    end
+    warn("[1IQ] Hub fully unloaded.")
+end
+getgenv().OneIQ_Unload = unloadHub
 
 local function selectScript(title)
     st.scriptData = nil
-    if st.gameData and st.gameData.scripts then for _, s in ipairs(st.gameData.scripts) do if (s.title or s.name) == title then st.scriptData = s; break end end end
+    if st.gameData and st.gameData.scripts then
+        for _, s in ipairs(st.gameData.scripts) do
+            if (s.title or s.name) == title then st.scriptData = s; break end
+        end
+    end
 end
-local function closeHub() if st.closed then return end; st.closed = true; W:Destroy() end
+
 local function launch()
-    if st.busy or st.closed then return end
+    if st.busy or unloaded then return end
     local g, s = st.gameData, st.scriptData
-    if not g or not s then W:Notify({ Title = "Error", Content = "Выбери игру и скрипт" }); return end
+    if not g or not s then
+        if W then W:Notify({ Title = "Error", Content = "Выбери игру и скрипт" }) end
+        return
+    end
     st.busy = true
-    closeHub()
     local rel = s.path or string.format("scripts/%s/%s", g.id, s.name)
     local key = (g.id or "g") .. "_" .. (s.name or s.title or "s")
+    local name = s.title or s.name or "script"
     local src = fetch(rel, key)
-    if not src then warn("[1IQ] Load fail: " .. tostring(s.title or s.name)); return end
-    local fn, err = loadstring(src, "=" .. tostring(s.title or s.name))
+    if not src then
+        warn("[1IQ] Load fail: " .. name)
+        if W then W:Notify({ Title = "Load Failed", Content = name }) end
+        st.busy = false
+        return
+    end
+    unloadHub()
+    local fn, err = loadstring(src, "=" .. name)
     if not fn then warn("[1IQ] Compile: " .. tostring(err)); return end
     local ok, err2 = xpcall(fn, debug.traceback)
     if not ok then warn("[1IQ] Runtime: " .. tostring(err2)) end
 end
+
 local function selectGame(title, auto)
     st.gameData = nil
-    for _, g in ipairs((st.manifest and st.manifest.games) or {}) do if (g.title or g.id) == title then st.gameData = g; break end end
+    for _, g in ipairs((st.manifest and st.manifest.games) or {}) do
+        if (g.title or g.id) == title then st.gameData = g; break end
+    end
     local opts = {}
-    if st.gameData and st.gameData.scripts then for _, s in ipairs(st.gameData.scripts) do opts[#opts + 1] = s.title or s.name or "?" end end
+    if st.gameData and st.gameData.scripts then
+        for _, s in ipairs(st.gameData.scripts) do opts[#opts + 1] = s.title or s.name or "?" end
+    end
     scriptDD:Refresh(opts)
     if opts[1] then
-        scriptDD:Set(opts[1]); selectScript(opts[1])
+        scriptDD:Set(opts[1])
+        selectScript(opts[1])
         if auto and #opts == 1 then task.defer(launch) end
-    else st.scriptData = nil end
+    else
+        st.scriptData = nil
+    end
 end
-local function unloadAll()
-    if st.closed then return end
-    for k, fn in pairs(getgenv().HubUnload) do pcall(fn); getgenv().HubUnload[k] = nil end
-    closeHub()
-end
+
 local function loadManifest(bust)
     local raw = fetch(CFG.MANIFEST, CFG.MANIFEST, bust)
-    if not raw then st.source = "offline"; W:Notify({ Title = "Offline", Content = "manifest.json не загружен" }); return end
+    if not raw then
+        st.source = "offline"
+        if W then W:Notify({ Title = "Offline", Content = "manifest.json не загружен" }) end
+        return
+    end
     local ok, data = pcall(function() return HttpService:JSONDecode(raw) end)
     if not ok or type(data) ~= "table" then st.source = "invalid"; return end
-    st.manifest = data; st.source = "online"
+    st.manifest = data
+    st.source = "online"
     local list = {}
     for _, g in ipairs(data.games or {}) do list[#list + 1] = g.title or g.id or "?" end
     gameDD:Refresh(list)
-    if list[1] then gameDD:Set(list[1]); selectGame(list[1], false) else scriptDD:Refresh({}) end
-    W:Notify({ Title = "Manifest", Content = string.format("%d game(s) · %s", #(data.games or {}), st.source) })
+    if list[1] then
+        gameDD:Set(list[1])
+        selectGame(list[1], false)
+    else
+        scriptDD:Refresh({})
+    end
+    if W then W:Notify({ Title = "Manifest", Content = string.format("%d game(s) · %s", #(data.games or {}), st.source) }) end
 end
 
 Tab:CreateSection("SELECT", 1)
@@ -317,21 +474,32 @@ end })
 Tab:CreateSection("ACTIONS", 4)
 Tab:CreateButton({ Name = "RUN SELECTED", Order = 5, Primary = true, Callback = launch })
 Tab:CreateButton({ Name = "Reload Manifest", Order = 6, Callback = function() loadManifest(true) end })
-Tab:CreateButton({ Name = "Unload All", Order = 7, Callback = unloadAll })
+Tab:CreateButton({ Name = "Unload All", Order = 7, Callback = unloadHub })
 
 Info:CreateSection("ABOUT", 1)
-local info = inst("TextLabel", { Size = UDim2.new(1, 0, 0, 120), BackgroundColor3 = T.panel, BackgroundTransparency = 0.35, Text = "Loading...", TextColor3 = T.mid, TextSize = 11, Font = Enum.Font.GothamMedium, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, LayoutOrder = 2, ZIndex = 2 }, Info.page)
-corner(info, 5); stroke(info, 0.85)
+local info = inst("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 120), BackgroundColor3 = T.panel, BackgroundTransparency = 0.35,
+    Text = "Loading...", TextColor3 = T.mid, TextSize = 11, Font = Enum.Font.GothamMedium,
+    TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, LayoutOrder = 2, ZIndex = 2,
+}, Info.page)
+corner(info, 5)
+stroke(info, 0.85)
 inst("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }, info)
+
 local function updateInfo()
+    if not W or not info.Parent then return end
     local g = #((st.manifest and st.manifest.games) or {})
     info.Text = string.format("Repo: %s\nBranch: %s\nSource: %s\nGames: %d\nCache: %s", CFG.REPO, CFG.BRANCH, st.source, g, CFG.CACHE)
 end
 
 W.conns[#W.conns + 1] = UIS.InputBegan:Connect(function(i, gp)
-    if gp or st.closed then return end
-    if i.KeyCode == Enum.KeyCode.R then loadManifest(true)
-    elseif i.KeyCode == Enum.KeyCode.U then unloadAll() end
+    if unloaded then return end
+    if UIS:GetFocusedTextBox() then return end
+    if i.KeyCode == Enum.KeyCode.U then
+        unloadHub()
+    elseif i.KeyCode == Enum.KeyCode.R then
+        loadManifest(true)
+    end
 end)
 
 task.spawn(function()
@@ -339,5 +507,5 @@ task.spawn(function()
     loadManifest(false)
     task.wait(0.2)
     updateInfo()
-    W:Notify({ Title = "1 IQ", Content = "B toggle · R reload · U unload & close" })
+    if W then W:Notify({ Title = "1 IQ", Content = "B toggle · R reload · U full unload" }) end
 end)
