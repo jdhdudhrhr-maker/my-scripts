@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "games": [
+    {
+      "id": "rivals",
+      "title": "Rivals",
+      "subtitle": "SWILL",
+      "scripts": [
+        { "path": "rivals.lua", "title": "SWILL v13.6", "desc": "Aimbot, ESP, TP" }
+      ]
+    }
+  ]
+}
