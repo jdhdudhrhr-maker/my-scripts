@@ -1,4 +1,4 @@
--- 1 IQ Hub | monochrome cosmic | B: toggle, R: reload, U: full unload
+-- 1 IQ Hub | monochrome cosmic | B toggle, R reload, U full unload
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
@@ -35,7 +35,7 @@ local function toLabel(v)
     if t == "number" or t == "boolean" then return tostring(v) end
     if t == "nil" then return "?" end
     if t == "table" then
-        for _, k in ipairs({"title", "name", "text", "label", "en", "ru"}) do
+        for _, k in ipairs({ "title", "name", "text", "label", "en", "ru", "value" }) do
             if type(v[k]) == "string" then return v[k] end
         end
         for _, x in pairs(v) do
@@ -46,6 +46,155 @@ local function toLabel(v)
     return tostring(v)
 end
 
+-- ================= UNIVERSAL UNLOAD MANAGER =================
+local session = {
+    unloads = {},
+    threads = {},
+    conns = {},
+    guis = {},
+    genvSnap = {},
+    gSnap = {},
+    guiSnap = {},
+}
+
+local function collectGuis()
+    local out = {}
+    local function addFrom(parent)
+        if not parent then return end
+        local ok, kids = pcall(function() return parent:GetChildren() end)
+        if not ok or type(kids) ~= "table" then return end
+        for _, c in ipairs(kids) do
+            if typeof(c) == "Instance" and c:IsA("ScreenGui") then
+                out[c] = true
+            end
+        end
+    end
+    addFrom(LP and LP:FindFirstChild("PlayerGui"))
+    if type(gethui) == "function" then
+        local ok, h = pcall(gethui)
+        if ok and h then addFrom(h) end
+    end
+    pcall(function() addFrom(game:GetService("CoreGui")) end)
+    return out
+end
+
+local function snapshotBeforeLaunch()
+    table.clear(session.genvSnap)
+    table.clear(session.gSnap)
+    table.clear(session.guiSnap)
+    for k, v in pairs(getgenv()) do session.genvSnap[k] = v end
+    for k, v in pairs(_G) do session.gSnap[k] = v end
+    session.guiSnap = collectGuis()
+end
+
+local function isUnloadName(name)
+    local n = tostring(name):lower()
+    return n:find("unload") or n:find("destroy") or n:find("stop") or n:find("close")
+        or n:find("exit") or n:find("kill") or n:find("terminate") or n:find("shutdown")
+        or n:find("disable") or n:find("cleanup") or n:find("clean_up")
+end
+
+local visited = {}
+local function scanValue(v, keyPath, depth)
+    if depth > 2 then return end
+    local tv = typeof(v)
+    if tv == "function" then
+        if isUnloadName(keyPath) then
+            session.unloads[keyPath] = v
+        end
+        return
+    end
+    if tv == "thread" then
+        session.threads[#session.threads + 1] = v
+        return
+    end
+    if tv == "RBXScriptConnection" then
+        session.conns[#session.conns + 1] = v
+        return
+    end
+    if tv == "Instance" then
+        if v:IsA("ScreenGui") then
+            local isOld = session.guiSnap[v]
+            if not isOld then session.guis[#session.guis + 1] = v end
+        end
+        return
+    end
+    if type(v) == "table" and not visited[v] then
+        visited[v] = true
+        local count = 0
+        for k, sub in pairs(v) do
+            count += 1
+            if count > 300 then break end
+            scanValue(sub, keyPath .. "." .. tostring(k), depth + 1)
+        end
+    end
+end
+
+local function captureUnloads()
+    table.clear(session.unloads)
+    table.clear(session.threads)
+    table.clear(session.conns)
+    table.clear(session.guis)
+    table.clear(visited)
+
+    local function check(container, snap, prefix)
+        for k, v in pairs(container) do
+            if snap[k] ~= v then
+                if typeof(v) == "function" and isUnloadName(tostring(k)) then
+                    session.unloads[prefix .. ":" .. tostring(k)] = v
+                else
+                    scanValue(v, prefix .. "." .. tostring(k), 0)
+                end
+            end
+        end
+    end
+
+    check(getgenv(), session.genvSnap, "genv")
+    check(_G, session.gSnap, "G")
+
+    if type(getgenv().HubUnload) == "table" then
+        for k, fn in pairs(getgenv().HubUnload) do
+            if typeof(fn) == "function" then
+                session.unloads["HubUnload:" .. tostring(k)] = fn
+            end
+        end
+    end
+
+    local nowGuis = collectGuis()
+    for gui in pairs(nowGuis) do
+        if not session.guiSnap[gui] then
+            session.guis[#session.guis + 1] = gui
+        end
+    end
+end
+
+local function runUnloads(clearAfter)
+    for k, fn in pairs(session.unloads) do
+        pcall(fn)
+        if clearAfter then session.unloads[k] = nil end
+    end
+    if getgenv().HubUnload then
+        for k, fn in pairs(getgenv().HubUnload) do
+            pcall(fn)
+            getgenv().HubUnload[k] = nil
+        end
+    end
+    for _, t in ipairs(session.threads) do
+        pcall(function() task.cancel(t) end)
+        pcall(function() coroutine.close(t) end)
+    end
+    if clearAfter then table.clear(session.threads) end
+    for _, c in ipairs(session.conns) do
+        pcall(function() c:Disconnect() end)
+    end
+    if clearAfter then table.clear(session.conns) end
+    for _, g in ipairs(session.guis) do
+        pcall(function() if g and g.Parent then g:Destroy() end end)
+    end
+    if clearAfter then table.clear(session.guis) end
+end
+
+-- ================= COSMIC UI =================
 local CosmicUI = {}
 CosmicUI.__index = CosmicUI
 
@@ -272,7 +421,7 @@ function CosmicUI:CreateDropdown(o)
     }
 end
 
--- ============ HUB ============
+-- ================= HUB =================
 local CFG = { REPO = "jdhdudhrhr-maker/my-scripts", BRANCH = "main", MANIFEST = "manifest.json", CACHE = "hub/cache" }
 local CDN = string.format("https://cdn.jsdelivr.net/gh/%s@%s/", CFG.REPO, CFG.BRANCH)
 local RAW = string.format("https://raw.githubusercontent.com/%s/%s/", CFG.REPO, CFG.BRANCH)
@@ -313,36 +462,35 @@ getgenv().HubUnload = getgenv().HubUnload or {}
 local W = CosmicUI:CreateWindow({ Name = "1 IQ", Subtitle = "COSMIC // MULTI-GAME", Width = 520, Height = 420, ToggleKey = Enum.KeyCode.B })
 local Tab = W:CreateTab("1 IQ", 1)
 local Info = W:CreateTab("INFO", 2)
-local st = { manifest = nil, source = "...", gameData = nil, scriptData = nil, busy = false }
+local st = { manifest = nil, source = "...", gameData = nil, scriptData = nil, busy = false, closed = false }
 local gameDD, scriptDD
 
-local unloaded = false
-local function unloadHub(full)
-    if full and unloaded then return end
-    if full then
-        unloaded = true
-        alive = false
-        if getgenv().HubUnload then
-            for _, fn in pairs(getgenv().HubUnload) do pcall(fn) end
-            table.clear(getgenv().HubUnload)
-        end
-        for _, t in ipairs(threads) do pcall(coroutine.close, t) end
-        table.clear(threads)
-    end
-    if W then
-        pcall(function() W:Destroy() end)
-        W = nil
-    end
-    if full then
-        if getgenv().OneIQ_KeyHandler then
-            pcall(function() getgenv().OneIQ_KeyHandler:Disconnect() end)
-            getgenv().OneIQ_KeyHandler = nil
-        end
-        if getgenv().OneIQ_Unload == unloadHub then getgenv().OneIQ_Unload = nil end
-        warn("[1IQ] Hub fully unloaded.")
-    end
+local hubUnloaded = false
+local function closeHubOnly()
+    if W then pcall(function() W:Destroy() end); W = nil end
+    st.closed = true
 end
-getgenv().OneIQ_Unload = unloadHub
+
+local function fullUnload()
+    if hubUnloaded then return end
+    hubUnloaded = true
+    alive = false
+
+    runUnloads(true)
+    session.genvSnap = {}; session.gSnap = {}; session.guiSnap = {}
+
+    for _, t in ipairs(threads) do pcall(function() task.cancel(t) end) end
+    table.clear(threads)
+
+    closeHubOnly()
+    if getgenv().OneIQ_KeyHandler then
+        pcall(function() getgenv().OneIQ_KeyHandler:Disconnect() end)
+        getgenv().OneIQ_KeyHandler = nil
+    end
+    if getgenv().OneIQ_Unload == fullUnload then getgenv().OneIQ_Unload = nil end
+    warn("[1IQ] Hub fully unloaded.")
+end
+getgenv().OneIQ_Unload = fullUnload
 
 local function selectScript(title)
     st.scriptData = nil
@@ -354,20 +502,35 @@ local function selectScript(title)
 end
 
 local function launch()
-    if st.busy or unloaded then return end
+    if st.busy or hubUnloaded then return end
     local g, s = st.gameData, st.scriptData
     if not g or not s then if W then W:Notify({ Title = "Error", Content = "Выбери игру и скрипт" }) end; return end
     st.busy = true
+
+    -- выгружаем предыдущий скрипт, если был
+    runUnloads(true)
+
     local rel = toLabel(s.path or string.format("scripts/%s/%s", toLabel(g.id), toLabel(s.name)))
     local key = toLabel(g.id) .. "_" .. toLabel(s.name or s.title or "s")
     local name = toLabel(s.title or s.name or "script")
     local src = fetch(rel, key)
-    if not src then warn("[1IQ] Load fail: " .. name); if W then W:Notify({ Title = "Load Failed", Content = name }) end; st.busy = false; return end
-    unloadHub(false)
+    if not src then
+        warn("[1IQ] Load fail: " .. name)
+        if W then W:Notify({ Title = "Load Failed", Content = name }) end
+        st.busy = false
+        return
+    end
+
+    closeHubOnly()
+    snapshotBeforeLaunch()
+
     local fn, err = loadstring(src, "=" .. name)
-    if not fn then warn("[1IQ] Compile: " .. tostring(err)); return end
+    if not fn then warn("[1IQ] Compile: " .. tostring(err)); st.busy = false; return end
     local ok, err2 = xpcall(fn, debug.traceback)
     if not ok then warn("[1IQ] Runtime: " .. tostring(err2)) end
+
+    captureUnloads()
+    st.busy = false
 end
 
 local function selectGame(title, auto)
@@ -414,7 +577,7 @@ end })
 Tab:CreateSection("ACTIONS", 4)
 Tab:CreateButton({ Name = "RUN SELECTED", Order = 5, Primary = true, Callback = launch })
 Tab:CreateButton({ Name = "Reload Manifest", Order = 6, Callback = function() loadManifest(true) end })
-Tab:CreateButton({ Name = "Unload All", Order = 7, Callback = function() unloadHub(true) end })
+Tab:CreateButton({ Name = "Unload All", Order = 7, Callback = function() fullUnload() end })
 
 Info:CreateSection("ABOUT", 1)
 local info = inst("TextLabel", { Size = UDim2.new(1, 0, 0, 120), BackgroundColor3 = T.panel, BackgroundTransparency = 0.35, Text = "Loading...", TextColor3 = T.mid, TextSize = 11, Font = Enum.Font.GothamMedium, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, LayoutOrder = 2, ZIndex = 2 }, Info.page)
@@ -427,12 +590,13 @@ local function updateInfo()
     info.Text = string.format("Repo: %s\nBranch: %s\nSource: %s\nGames: %d\nCache: %s", CFG.REPO, CFG.BRANCH, st.source, cnt, CFG.CACHE)
 end
 
--- глобальный обработчик клавиш (живёт после закрытия хаба, чтобы U выгружал запущенные скрипты)
+-- глобальный обработчик клавиш, живёт после закрытия окна
 if getgenv().OneIQ_KeyHandler then pcall(function() getgenv().OneIQ_KeyHandler:Disconnect() end) end
-getgenv().OneIQ_KeyHandler = UIS.InputBegan:Connect(function(i)
-    if unloaded then return end
+getgenv().OneIQ_KeyHandler = UIS.InputBegan:Connect(function(i, gp)
+    if hubUnloaded then return end
+    if UIS:GetFocusedTextBox() then return end
     if i.KeyCode == Enum.KeyCode.U then
-        task.defer(function() unloadHub(true) end)
+        task.defer(function() fullUnload() end)
     elseif i.KeyCode == Enum.KeyCode.R then
         if W then task.defer(function() loadManifest(true) end) end
     end
